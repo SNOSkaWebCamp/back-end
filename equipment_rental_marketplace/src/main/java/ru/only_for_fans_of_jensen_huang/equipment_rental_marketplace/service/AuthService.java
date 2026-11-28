@@ -25,6 +25,8 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private final VerificationEmailService verificationEmailService;
+
 
     private static String hashToken(String token) {
         try {
@@ -36,9 +38,11 @@ public class AuthService {
         }
     }
 
-    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, VerificationEmailService verificationEmailService) {
         this.userRepository = userRepository;
         this.passwordEncoder =passwordEncoder;
+        this.verificationEmailService = verificationEmailService;
+
     }
 
     public void register(RegisterRequest request){
@@ -62,8 +66,8 @@ public class AuthService {
         user.setEmailVerificationToken(hashToken(token), expiresAt);
 
         userRepository.save(user);
+        String verificationUrl = "https://ваш-сайт.com/verify-email?token=" + token;
+        verificationEmailService.sendVerificationEmail(request.email(), verificationUrl);
 
-
-        userRepository.save(user);
     }
 }
