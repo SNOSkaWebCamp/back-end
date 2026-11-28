@@ -5,6 +5,8 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnTransformer;
 
+import java.time.Instant;
+
 @Entity
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "users")
@@ -26,11 +28,22 @@ public class User {
     @ColumnTransformer(read = "cast(role as text)", write = "cast(? as users_role)")
     private String role;
 
+    @Column(name = "verification_token")
+    private String verificationTokenHash;
+
+    @Column(name = "verification_token_expires_at")
+    private Instant verificationTokenExpiresAt;
+
     public User(String name, String email, String passwordHash, String role) {
         this.name = name;
         this.email = email;
         this.passwordHash = passwordHash;
         this.role = role;
+    }
+
+    public void setEmailVerificationToken(String tokenHash, Instant expiresAt) {
+        this.verificationTokenHash = tokenHash;
+        this.verificationTokenExpiresAt = expiresAt;
     }
 
 

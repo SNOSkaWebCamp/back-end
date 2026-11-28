@@ -10,6 +10,13 @@ import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.User
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.UserRepository;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
 import java.util.Locale;
 
 @Service
@@ -17,6 +24,17 @@ public class AuthService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
+    private static String hashToken(String token) {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256")
+                    .digest(token.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 недоступен", e);
+        }
+    }
 
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
@@ -32,6 +50,20 @@ public class AuthService {
         }
         String passwordHash = passwordEncoder.encode(request.password());
         User user = new User(request.name(),request.email(),passwordHash,request.role().toLowerCase(Locale.ROOT));
+        byte[] randomBytes = new byte[32];
+
+        SECURE_RANDOM.nextBytes(randomBytes);
+
+        String token = Base64.getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(randomBytes);
+
+        Instant expiresAt = Instant.now().plus(Duration.ofHours(24));
+        user.setEmailVerificationToken(hashToken(token), expiresAt);
+
+        userRepository.save(user);
+
+
         userRepository.save(user);
     }
 }
