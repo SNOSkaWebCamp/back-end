@@ -38,13 +38,23 @@ public class SecurityConfig {
 
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http,  UrlBasedCorsConfigurationSource corsSource) throws Exception {
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            UrlBasedCorsConfigurationSource corsSource,
+            @Value("${app.swagger.public-enabled:false}") boolean swaggerPublicEnabled
+    ) throws Exception {
         return http
                 .cors(cors -> cors.configurationSource(corsSource))
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(csrf -> csrf.disable())
-                .authorizeHttpRequests(auth -> auth
+                .authorizeHttpRequests(auth -> {
+                    if (swaggerPublicEnabled) {
+                        auth.requestMatchers(HttpMethod.GET,
+                                "/swagger-ui.html", "/swagger-ui/**",
+                                "/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml").permitAll();
+                    }
+                    auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/auth/register",
@@ -52,7 +62,8 @@ public class SecurityConfig {
                                 "/api/auth/resend-verification").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/auth/verify-email").permitAll()
-                        .anyRequest().authenticated())
+                        .anyRequest().authenticated();
+                })
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
                 .build();
     }
