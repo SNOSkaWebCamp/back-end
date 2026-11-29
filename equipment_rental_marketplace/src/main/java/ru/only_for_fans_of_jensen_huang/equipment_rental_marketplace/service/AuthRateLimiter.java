@@ -22,26 +22,43 @@ public class AuthRateLimiter {
     private static final long WINDOW_NANOS = TimeUnit.MINUTES.toNanos(1);
     private static final int IP_LIMIT = 30;
     private static final int IP_EMAIL_LIMIT = 5;
+    private static final int REGISTER_IP_LIMIT = 5;
     private static final int MAX_TRACKED_IPS = 1_000;
     private static final int MAX_TRACKED_PAIRS = 10_000;
 
     private final Map<String, Integer> attemptsByIp = new HashMap<>();
     private final Map<LoginKey, Integer> attemptsByPair = new HashMap<>();
+    private final Map<String, Integer> registrationsByIp = new HashMap<>();
     private long windowStartedAt = System.nanoTime();
 
-    public synchronized long checkLogin(String ip, String email) {
+    private long refreshAttemptWindow() {
         long now = System.nanoTime();
         long elapsed = now - windowStartedAt;
 
         if (elapsed >= WINDOW_NANOS) {
             attemptsByIp.clear();
             attemptsByPair.clear();
+            registrationsByIp.clear();
             windowStartedAt = now;
             elapsed = 0;
         }
 
-        long retryAfter = TimeUnit.NANOSECONDS.toSeconds(
-                WINDOW_NANOS - elapsed - 1) + 1;
+        return retryAfterSeconds(WINDOW_NANOS - elapsed);
+    }
+
+    public synchronized long checkRegistration(String ip) {
+        long retryAfter = refreshAttemptWindow();
+        int attempts = registrationsByIp.getOrDefault(ip, 0);
+        if (attempts >= REGISTER_IP_LIMIT
+                || (attempts == 0 && registrationsByIp.size() >= MAX_TRACKED_IPS)) {
+            return retryAfter;
+        }
+        registrationsByIp.put(ip, attempts + 1);
+        return 0;
+    }
+
+    public synchronized long checkLogin(String ip, String email) {
+        long retryAfter = refreshAttemptWindow();
 
         int ipAttempts = attemptsByIp.getOrDefault(ip, 0);
         if (ipAttempts >= IP_LIMIT
@@ -50,7 +67,7 @@ public class AuthRateLimiter {
         }
         attemptsByIp.put(ip, ipAttempts + 1);
 
-        var key = new LoginKey(ip, email);
+        var key = new LoginKey(ip, EmailAddress.normalize(email));
         int pairAttempts = attemptsByPair.getOrDefault(key, 0);
         if (pairAttempts >= IP_EMAIL_LIMIT
                 || (pairAttempts == 0 && attemptsByPair.size() >= MAX_TRACKED_PAIRS)) {
@@ -61,6 +78,7 @@ public class AuthRateLimiter {
         return 0;
     }
     public synchronized long checkResend(String ip, String email) {
+        String normalizedEmail = EmailAddress.normalize(email);
         long now = System.nanoTime();
         long elapsed = now - resendWindowStartedAt;
 
@@ -77,7 +95,7 @@ public class AuthRateLimiter {
         }
         resendAttemptsByIp.put(ip, attempts + 1);
 
-        Long lastResend = lastResendByEmail.get(email);
+        Long lastResend = lastResendByEmail.get(normalizedEmail);
         if (lastResend != null && now - lastResend < RESEND_EMAIL_COOLDOWN) {
             return retryAfterSeconds(RESEND_EMAIL_COOLDOWN - (now - lastResend));
         }
@@ -90,7 +108,7 @@ public class AuthRateLimiter {
             }
         }
 
-        lastResendByEmail.put(email, now);
+        lastResendByEmail.put(normalizedEmail, now);
         return 0;
     }
 

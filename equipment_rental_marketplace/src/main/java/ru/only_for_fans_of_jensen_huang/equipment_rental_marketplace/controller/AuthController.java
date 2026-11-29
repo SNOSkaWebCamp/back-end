@@ -24,7 +24,12 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public ResponseEntity<Void> register(@Valid @RequestBody RegisterRequest request){
+    public ResponseEntity<Void> register(@Valid @RequestBody RegisterRequest request,
+                                         HttpServletRequest servletRequest) {
+        long retryAfter = authRateLimiter.checkRegistration(servletRequest.getRemoteAddr());
+        if (retryAfter > 0) {
+            return tooManyRequests(retryAfter);
+        }
         authService.register(request);
         return ResponseEntity.status(HttpStatus.CREATED).build();
     }
@@ -36,9 +41,7 @@ public class AuthController {
                 servletRequest.getRemoteAddr(), request.email());
 
         if (retryAfter > 0) {
-            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-                    .header(HttpHeaders.RETRY_AFTER, Long.toString(retryAfter))
-                    .build();
+            return tooManyRequests(retryAfter);
         }
 
 
@@ -65,15 +68,16 @@ public class AuthController {
                 servletRequest.getRemoteAddr(), request.email());
 
         if (retryAfter > 0) {
-            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-                    .header(HttpHeaders.RETRY_AFTER, Long.toString(retryAfter))
-                    .build();
+            return tooManyRequests(retryAfter);
         }
 
         authService.resendVerification(request.email());
         return ResponseEntity.accepted().build();
     }
 
-
-
+    private static <T> ResponseEntity<T> tooManyRequests(long retryAfter) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(retryAfter))
+                .build();
+    }
 }
