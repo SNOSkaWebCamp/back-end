@@ -16,17 +16,17 @@ public class User {
     @Getter
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private  Long id;
-
+    @Getter
     @Column(nullable = false)
     private String name;
-
+    @Getter
     @Column(nullable = false)
     private String email;
 
     @Getter
     @Column(nullable = false, name ="password_hash")
     private String passwordHash;
-
+    @Getter
     @Column(nullable = false, columnDefinition = "users_role")
     @ColumnTransformer(read = "cast(role as text)", write = "cast(? as users_role)")
     private String role;

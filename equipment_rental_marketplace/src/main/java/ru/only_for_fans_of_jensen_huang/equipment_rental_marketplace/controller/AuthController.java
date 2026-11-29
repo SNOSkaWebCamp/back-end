@@ -1,24 +1,26 @@
 package ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.LoginRequest;
-import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.LoginResponse;
-import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.RegisterRequest;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.*;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.service.AuthRateLimiter;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.service.AuthService;
 
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
     private final AuthService authService;
+    private final AuthRateLimiter authRateLimiter;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, AuthRateLimiter authRateLimiter) {
         this.authService = authService;
+        this.authRateLimiter = authRateLimiter;
     }
 
     @PostMapping("/register")
@@ -28,9 +30,50 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
+    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request,  HttpServletRequest servletRequest) {
+
+        long retryAfter = authRateLimiter.checkLogin(
+                servletRequest.getRemoteAddr(), request.email());
+
+        if (retryAfter > 0) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header(HttpHeaders.RETRY_AFTER, Long.toString(retryAfter))
+                    .build();
+        }
+
+
         String accessToken = authService.login(request);
+
         return ResponseEntity.ok(new LoginResponse(accessToken));
     }
+    @GetMapping("/me")
+    public MeResponse me(@AuthenticationPrincipal Jwt jwt) {
+        return authService.me(jwt.getSubject());
+    }
+
+    @GetMapping("/verify-email")
+    public ResponseEntity<Void> verifyEmail(@RequestParam("token") String token) {
+        authService.verifyEmail(token);
+        return ResponseEntity.noContent().build();
+    }
+    @PostMapping("/resend-verification")
+    public ResponseEntity<Void> resendVerification(
+            @Valid @RequestBody ResendVerificationRequest request,
+            HttpServletRequest servletRequest
+    ) {
+        long retryAfter = authRateLimiter.checkResend(
+                servletRequest.getRemoteAddr(), request.email());
+
+        if (retryAfter > 0) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header(HttpHeaders.RETRY_AFTER, Long.toString(retryAfter))
+                    .build();
+        }
+
+        authService.resendVerification(request.email());
+        return ResponseEntity.accepted().build();
+    }
+
+
 
 }

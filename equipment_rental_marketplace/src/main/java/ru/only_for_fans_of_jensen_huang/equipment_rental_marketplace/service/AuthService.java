@@ -1,11 +1,14 @@
 package ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.service;
 
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.LoginRequest;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.MeResponse;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.RegisterRequest;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.User;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.UserRepository;
@@ -28,7 +31,7 @@ public class AuthService {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private final VerificationEmailService verificationEmailService;
     private final JwtService jwtService;
-
+    private final String verificationUrl;
 
     private static String hashToken(String token) {
         try {
@@ -40,11 +43,12 @@ public class AuthService {
         }
     }
 
-    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, VerificationEmailService verificationEmailService, JwtService jwtService) {
+    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, VerificationEmailService verificationEmailService, JwtService jwtService,@Value("${app.auth.verification-url}") String verificationUrl) {
         this.userRepository = userRepository;
         this.passwordEncoder =passwordEncoder;
         this.verificationEmailService = verificationEmailService;
         this.jwtService = jwtService;
+        this.verificationUrl = verificationUrl;
     }
 
     public void register(RegisterRequest request){
@@ -60,18 +64,36 @@ public class AuthService {
 
         SECURE_RANDOM.nextBytes(randomBytes);
 
-        String token = Base64.getUrlEncoder()
-                .withoutPadding()
-                .encodeToString(randomBytes);
-
-        Instant expiresAt = Instant.now().plus(Duration.ofHours(24));
-        user.setEmailVerificationToken(hashToken(token), expiresAt);
+        String token = generateVerificationToken();
 
         userRepository.save(user);
-        String verificationUrl = "https://ваш-сайт.com/verify-email?token=" + token;
+        String link = verificationUrl + "?token=" + token;
         verificationEmailService.sendVerificationEmail(request.email(), verificationUrl);
 
     }
+    private static String generateVerificationToken() {
+        byte[] randomBytes = new byte[32];
+        SECURE_RANDOM.nextBytes(randomBytes);
+
+        return Base64.getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(randomBytes);
+    }
+
+    public void resendVerification(String email) {
+        String token = generateVerificationToken();
+        Instant expiresAt = Instant.now().plus(Duration.ofHours(24));
+
+        int updated = userRepository.replaceVerificationToken(
+                email, hashToken(token), expiresAt);
+
+        if (updated == 1) {
+            verificationEmailService.sendVerificationEmail(
+                    email, verificationUrl + "?token=" + token);
+        }
+    }
+
+
     public String  login(LoginRequest request){
         User user = userRepository.findByEmail(request.email()).orElseThrow(()-> new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Неверный email или пароль"));
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
@@ -82,5 +104,34 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Подтвердите ваш email");
         }
         return jwtService.issueToken(user.getId().toString());
+    }
+    public MeResponse me(String subject) {
+        long userId;
+        try {
+            userId = Long.parseLong(subject);
+        } catch (NumberFormatException ex) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED, "Некорректный идентификатор в токене");
+        }
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED, "Пользователь не найден"));
+
+        return new MeResponse(
+                user.getId(),
+                user.getName(),
+                user.getEmail(),
+                user.getRole(),
+                user.isEmailVerified());
+    }
+
+    @Transactional
+    public void verifyEmail(String token) {
+        if (token.isBlank()
+                || userRepository.confirmEmail(hashToken(token), Instant.now()) == 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Ссылка недействительна или истекла");
+        }
     }
 }
