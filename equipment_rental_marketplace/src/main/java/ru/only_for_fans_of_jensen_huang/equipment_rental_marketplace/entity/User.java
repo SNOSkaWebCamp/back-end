@@ -2,6 +2,7 @@ package ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity;
 
 import jakarta.persistence.*;
 import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnTransformer;
 
@@ -12,6 +13,7 @@ import java.time.Instant;
 @Table(name = "users")
 public class User {
     @Id
+    @Getter
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private  Long id;
 
@@ -21,6 +23,7 @@ public class User {
     @Column(nullable = false)
     private String email;
 
+    @Getter
     @Column(nullable = false, name ="password_hash")
     private String passwordHash;
 
@@ -45,6 +48,10 @@ public class User {
         this.verificationTokenHash = tokenHash;
         this.verificationTokenExpiresAt = expiresAt;
     }
+
+    @Getter
+    @Column(name = "is_email_verified", nullable = false)
+    private boolean emailVerified;
 
 
 }

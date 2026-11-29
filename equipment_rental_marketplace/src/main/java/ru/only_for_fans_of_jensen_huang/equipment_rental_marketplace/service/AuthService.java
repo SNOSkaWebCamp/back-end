@@ -5,6 +5,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.LoginRequest;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.RegisterRequest;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.User;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.UserRepository;
@@ -26,6 +27,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private final VerificationEmailService verificationEmailService;
+    private final JwtService jwtService;
 
 
     private static String hashToken(String token) {
@@ -38,18 +40,18 @@ public class AuthService {
         }
     }
 
-    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, VerificationEmailService verificationEmailService) {
+    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, VerificationEmailService verificationEmailService, JwtService jwtService) {
         this.userRepository = userRepository;
         this.passwordEncoder =passwordEncoder;
         this.verificationEmailService = verificationEmailService;
-
+        this.jwtService = jwtService;
     }
 
     public void register(RegisterRequest request){
         if(userRepository.existsByEmail(request.email())){
             throw  new ResponseStatusException(HttpStatus.CONFLICT,"Этот email уже зарегистрирован");
         }
-        if(request.password().getBytes(StandardCharsets.UTF_8).length > 78){
+        if(request.password().getBytes(StandardCharsets.UTF_8).length > 72){
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Пароль должен занимать не больше 72 байт в UTF-8");
         }
         String passwordHash = passwordEncoder.encode(request.password());
@@ -69,5 +71,16 @@ public class AuthService {
         String verificationUrl = "https://ваш-сайт.com/verify-email?token=" + token;
         verificationEmailService.sendVerificationEmail(request.email(), verificationUrl);
 
+    }
+    public String  login(LoginRequest request){
+        User user = userRepository.findByEmail(request.email()).orElseThrow(()-> new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Неверный email или пароль"));
+        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED, "Неверный email или пароль");
+        }
+        if (!user.isEmailVerified()){
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Подтвердите ваш email");
+        }
+        return jwtService.issueToken(user.getId().toString());
     }
 }
