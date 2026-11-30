@@ -61,7 +61,7 @@ public class SecurityConfig {
                                 "/api/auth/login",
                                 "/api/auth/resend-verification").permitAll()
                         .requestMatchers(HttpMethod.GET,
-                                "/api/auth/verify-email").permitAll()
+                                "/api/auth/verify-email","/api/equipment").permitAll()
                         .anyRequest().authenticated();
                 })
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))

@@ -10,6 +10,7 @@ import org.springframework.web.server.ResponseStatusException;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.CreateEquipmentRequest;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.EquipmentResponse;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.Equipment;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.EquipmentStatus;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.User;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.EquipmentRepository;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.UserRepository;
@@ -55,7 +56,7 @@ public class EquipmentService {
 
     @Transactional(readOnly = true)
     public List<EquipmentResponse> getAllEquipment() {
-        return equipmentRepository.findAll().stream()
+        return equipmentRepository.findAllByStatus(EquipmentStatus.ACTIVE).stream()
                 .map(EquipmentService::toResponse)
                 .toList();
     }
