@@ -10,11 +10,14 @@ import org.springframework.web.server.ResponseStatusException;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.CreateEquipmentRequest;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.EquipmentResponse;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.Equipment;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.EquipmentCategory;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.EquipmentStatus;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.User;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.EquipmentRepository;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.UserRepository;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.List;
 import java.util.UUID;
 
@@ -23,6 +26,7 @@ public class EquipmentService {
     private final EquipmentRepository equipmentRepository;
     private final UserRepository userRepository;
     private final Validator validator;
+    private  EquipmentCategory category;
 
     public EquipmentService(EquipmentRepository equipmentRepository,UserRepository userRepository,
                             Validator validator) {
@@ -46,10 +50,21 @@ public class EquipmentService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     violation.getPropertyPath() + " " + violation.getMessage());
         }
+        try {
+            category = EquipmentCategory.valueOf(request.category());
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Недопустимая категория оборудования");
+        }
+        
+        if (!isPhotoUrl(request.imageUrl())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Ссылка на фото должна быть URL с http:// или https://");
+        }
 
         Equipment equipment = new Equipment(
                 owner, request.title(), request.description(),
-                request.pricePerDay(), request.category(), request.imageUrl());
+                request.pricePerDay(), category.name(), request.imageUrl());
         return toResponse(equipmentRepository.save(equipment));
     }
 
@@ -107,5 +122,16 @@ public class EquipmentService {
                 equipment.getStatus().name(),
                 equipment.getCreatedAt()
         );
+    }
+    private static boolean isPhotoUrl(String value) {
+        try {
+            URI uri = new URI(value);
+            String scheme = uri.getScheme();
+
+            return uri.getHost() != null
+                    && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme));
+        } catch (URISyntaxException ex) {
+            return false;
+        }
     }
 }
