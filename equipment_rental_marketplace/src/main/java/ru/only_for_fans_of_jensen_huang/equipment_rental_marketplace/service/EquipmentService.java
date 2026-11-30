@@ -1,0 +1,110 @@
+package ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.service;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import jakarta.validation.Validator;
+import org.springframework.web.server.ResponseStatusException;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.CreateEquipmentRequest;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.EquipmentResponse;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.Equipment;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.User;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.EquipmentRepository;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.UserRepository;
+
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class EquipmentService {
+    private final EquipmentRepository equipmentRepository;
+    private final UserRepository userRepository;
+    private final Validator validator;
+
+    public EquipmentService(EquipmentRepository equipmentRepository,UserRepository userRepository,
+                            Validator validator) {
+        this.equipmentRepository =equipmentRepository;
+        this.userRepository = userRepository;
+        this.validator = validator;
+    }
+
+    @Transactional
+    public EquipmentResponse createEquipment(CreateEquipmentRequest request) {
+        User owner = currentOwner();
+
+        if (request == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Укажите данные оборудования");
+        }
+
+        var violations = validator.validate(request);
+        if (!violations.isEmpty()) {
+            var violation = violations.iterator().next();
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    violation.getPropertyPath() + " " + violation.getMessage());
+        }
+
+        Equipment equipment = new Equipment(
+                owner, request.title(), request.description(),
+                request.pricePerDay(), request.category(), request.imageUrl());
+        return toResponse(equipmentRepository.save(equipment));
+    }
+
+
+    @Transactional(readOnly = true)
+    public List<EquipmentResponse> getAllEquipment() {
+        return equipmentRepository.findAll().stream()
+                .map(EquipmentService::toResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public EquipmentResponse getById(UUID id) {
+        return equipmentRepository.findById(id)
+                .map(EquipmentService::toResponse)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Оборудование не найдено"));
+    }
+    private User currentOwner() {
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (!(authentication instanceof JwtAuthenticationToken jwt)
+                || !jwt.isAuthenticated()) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED, "Требуется авторизация");
+        }
+
+        long userId;
+        try {
+            userId = Long.parseLong(jwt.getToken().getSubject());
+        } catch (NumberFormatException ex) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED, "Некорректный идентификатор пользователя");
+        }
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED, "Пользователь не найден"));
+
+        if (!"owner".equals(user.getRole())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Добавлять оборудование может только владелец");
+        }
+
+        return user;
+    }
+    private static EquipmentResponse toResponse(Equipment equipment) {
+        return new EquipmentResponse(
+                equipment.getId(),
+                equipment.getOwner().getId(),
+                equipment.getTitle(),
+                equipment.getDescription(),
+                equipment.getPricePerDay(),
+                equipment.getCategory(),
+                equipment.getImageUrl(),
+                equipment.getStatus().name(),
+                equipment.getCreatedAt()
+        );
+    }
+}
