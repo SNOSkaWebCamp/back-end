@@ -26,7 +26,7 @@ public class EquipmentService {
     private final EquipmentRepository equipmentRepository;
     private final UserRepository userRepository;
     private final Validator validator;
-    private  EquipmentCategory category;
+
 
     public EquipmentService(EquipmentRepository equipmentRepository,UserRepository userRepository,
                             Validator validator) {
@@ -50,17 +50,19 @@ public class EquipmentService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     violation.getPropertyPath() + " " + violation.getMessage());
         }
+        EquipmentCategory category;
         try {
             category = EquipmentCategory.valueOf(request.category());
         } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Недопустимая категория оборудования");
         }
-        
+
         if (!isPhotoUrl(request.imageUrl())) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Ссылка на фото должна быть URL с http:// или https://");
         }
+
 
         Equipment equipment = new Equipment(
                 owner, request.title(), request.description(),
