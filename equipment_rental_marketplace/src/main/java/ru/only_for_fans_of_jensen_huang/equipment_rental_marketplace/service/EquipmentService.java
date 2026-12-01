@@ -136,4 +136,13 @@ public class EquipmentService {
             return false;
         }
     }
+
+    @Transactional(readOnly = true)
+    public List<EquipmentResponse> getMyEquipment() {
+        Long ownerId = currentOwner().getId();
+
+        return equipmentRepository.findAllByOwner_Id(ownerId).stream()
+                .map(EquipmentService::toResponse)
+                .toList();
+    }
 }

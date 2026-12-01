@@ -26,4 +26,9 @@ public class EquipmentController {
     public List<EquipmentResponse> getEquipmentCatalog() {
         return equipmentService.getAllEquipment();
     }
+
+    @GetMapping("/my")
+    public List<EquipmentResponse> getMyEquipment() {
+        return equipmentService.getMyEquipment();
+    }
 }

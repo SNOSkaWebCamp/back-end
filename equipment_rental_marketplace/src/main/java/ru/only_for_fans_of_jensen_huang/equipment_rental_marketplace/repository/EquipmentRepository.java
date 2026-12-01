@@ -9,5 +9,6 @@ import java.util.UUID;
 
 public interface EquipmentRepository extends JpaRepository<Equipment, UUID> {
     List<Equipment> findAllByStatus(EquipmentStatus status);
+    List<Equipment> findAllByOwner_Id(Long ownerId);
 
 }
