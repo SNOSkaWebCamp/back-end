@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import jakarta.validation.Validator;
 import org.springframework.web.server.ResponseStatusException;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.CreateEquipmentRequest;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.EquipmentDetailsResponse;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.EquipmentResponse;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.Equipment;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.EquipmentCategory;
@@ -29,9 +30,9 @@ public class EquipmentService {
     private final Validator validator;
 
 
-    public EquipmentService(EquipmentRepository equipmentRepository,UserRepository userRepository,
+    public EquipmentService(EquipmentRepository equipmentRepository, UserRepository userRepository,
                             Validator validator) {
-        this.equipmentRepository =equipmentRepository;
+        this.equipmentRepository = equipmentRepository;
         this.userRepository = userRepository;
         this.validator = validator;
     }
@@ -96,13 +97,6 @@ public class EquipmentService {
                 .toList();
     }
 
-    @Transactional(readOnly = true)
-    public EquipmentResponse getById(UUID id) {
-        return equipmentRepository.findById(id)
-                .map(EquipmentService::toResponse)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Оборудование не найдено"));
-    }
     private User currentOwner() {
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         if (!(authentication instanceof JwtAuthenticationToken jwt)
@@ -130,6 +124,7 @@ public class EquipmentService {
 
         return user;
     }
+
     private static EquipmentResponse toResponse(Equipment equipment) {
         return new EquipmentResponse(
                 equipment.getId(),
@@ -143,6 +138,7 @@ public class EquipmentService {
                 equipment.getCreatedAt()
         );
     }
+
     private static boolean isPhotoUrl(String value) {
         try {
             URI uri = new URI(value);
@@ -162,5 +158,24 @@ public class EquipmentService {
         return equipmentRepository.findAllByOwner_Id(ownerId).stream()
                 .map(EquipmentService::toResponse)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public EquipmentDetailsResponse getById(UUID id) {
+        Equipment equipment = equipmentRepository.findById(id)
+                .filter(item -> item.getStatus() == EquipmentStatus.ACTIVE)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Оборудование не найдено"));
+
+        User owner = equipment.getOwner();
+        return new EquipmentDetailsResponse(
+                equipment.getId(),
+                equipment.getTitle(),
+                equipment.getDescription(),
+                equipment.getPricePerDay(),
+                equipment.getCategory(),
+                equipment.getImageUrl(),
+                new EquipmentDetailsResponse.PublicOwner(owner.getId(), owner.getName())
+        );
     }
 }

@@ -36,7 +36,6 @@ public class SecurityConfig {
     }
 
 
-
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
@@ -55,14 +54,15 @@ public class SecurityConfig {
                                 "/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml").permitAll();
                     }
                     auth
-                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(HttpMethod.POST,
-                                "/api/auth/register",
-                                "/api/auth/login",
-                                "/api/auth/resend-verification").permitAll()
-                        .requestMatchers(HttpMethod.GET,
-                                "/api/auth/verify-email","/api/equipment").permitAll()
-                        .anyRequest().authenticated();
+                            .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                            .requestMatchers(HttpMethod.POST,
+                                    "/api/auth/register",
+                                    "/api/auth/login",
+                                    "/api/auth/resend-verification").permitAll()
+                            .requestMatchers(HttpMethod.GET,
+                                    "/api/auth/verify-email", "/api/equipment").permitAll()
+                            .requestMatchers(HttpMethod.GET, "/api/equipment/my").authenticated()
+                            .requestMatchers(HttpMethod.GET, "/api/equipment/{id}").permitAll().anyRequest().authenticated();
                 })
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
                 .build();
