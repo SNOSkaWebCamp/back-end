@@ -16,6 +16,7 @@ import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.User
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.EquipmentRepository;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.UserRepository;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
@@ -72,8 +73,25 @@ public class EquipmentService {
 
 
     @Transactional(readOnly = true)
-    public List<EquipmentResponse> getAllEquipment() {
-        return equipmentRepository.findAllByStatus(EquipmentStatus.ACTIVE).stream()
+    public List<EquipmentResponse> getAllEquipment(
+            String search, EquipmentCategory category,
+            BigDecimal minPrice, BigDecimal maxPrice
+    ) {
+        if ((minPrice != null && minPrice.signum() < 0)
+                || (maxPrice != null && maxPrice.signum() < 0)
+                || (minPrice != null && maxPrice != null
+                && minPrice.compareTo(maxPrice) > 0)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Некорректный диапазон цены");
+        }
+
+        return equipmentRepository.findCatalog(
+                        EquipmentStatus.ACTIVE,
+                        search == null ? "" : search.strip(),
+                        category == null ? null : category.name(),
+                        minPrice,
+                        maxPrice)
+                .stream()
                 .map(EquipmentService::toResponse)
                 .toList();
     }
