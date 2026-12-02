@@ -5,5 +5,7 @@ public enum OrderStatus {
     AWAITING_DEPOSIT, // Подтверждена, ожидает залога
     IN_RENT,          // В аренде
     COMPLETED,        // Завершена
-    DISPUTED          // Спор
+    DISPUTED,           // Спор
+    REJECTED,
+    CANCELLED
 }

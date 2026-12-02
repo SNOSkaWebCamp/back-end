@@ -10,17 +10,17 @@ import org.springframework.web.server.ResponseStatusException;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.CreateEquipmentRequest;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.EquipmentDetailsResponse;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.EquipmentResponse;
-import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.Equipment;
-import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.EquipmentCategory;
-import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.EquipmentStatus;
-import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.User;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.UnavailableDateRange;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.*;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.EquipmentRepository;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.OrderRepository;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.UserRepository;
 
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -28,13 +28,22 @@ public class EquipmentService {
     private final EquipmentRepository equipmentRepository;
     private final UserRepository userRepository;
     private final Validator validator;
+    private static final Set<OrderStatus> BLOCKING_ORDER_STATUSES = Set.of(
+            OrderStatus.AWAITING_DEPOSIT,
+            OrderStatus.IN_RENT,
+            OrderStatus.DISPUTED
+    );
 
+    private final OrderRepository orderRepository;
 
-    public EquipmentService(EquipmentRepository equipmentRepository, UserRepository userRepository,
-                            Validator validator) {
+    public EquipmentService(EquipmentRepository equipmentRepository,
+                            UserRepository userRepository,
+                            Validator validator,
+                            OrderRepository orderRepository) {
         this.equipmentRepository = equipmentRepository;
         this.userRepository = userRepository;
         this.validator = validator;
+        this.orderRepository = orderRepository;
     }
 
     @Transactional
@@ -178,4 +187,15 @@ public class EquipmentService {
                 new EquipmentDetailsResponse.PublicOwner(owner.getId(), owner.getName())
         );
     }
+
+    @Transactional(readOnly = true)
+    public List<UnavailableDateRange> getUnavailableDates(UUID equipmentId) {
+        return orderRepository
+                .findAllByEquipment_IdAndStatusInOrderByStartDateAscEndDateAsc(
+                        equipmentId, BLOCKING_ORDER_STATUSES)
+                .stream()
+                .map(order -> new UnavailableDateRange(order.getStartDate(), order.getEndDate()))
+                .toList();
+    }
+
 }
