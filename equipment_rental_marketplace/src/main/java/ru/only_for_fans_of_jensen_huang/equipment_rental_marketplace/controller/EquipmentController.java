@@ -5,6 +5,7 @@ import org.springframework.web.bind.annotation.*;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.CreateEquipmentRequest;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.EquipmentDetailsResponse;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.EquipmentResponse;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.UnavailableDateRange;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.EquipmentCategory;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.service.EquipmentService;
 
@@ -41,5 +42,10 @@ public class EquipmentController {
     @GetMapping("/{id}")
     public EquipmentDetailsResponse getEquipmentById(@PathVariable("id") UUID id) {
         return equipmentService.getById(id);
+    }
+
+    @GetMapping("/{id}/availability")
+    public List<UnavailableDateRange> getAvailability(@PathVariable("id") UUID id) {
+        return equipmentService.getUnavailableDates(id);
     }
 }

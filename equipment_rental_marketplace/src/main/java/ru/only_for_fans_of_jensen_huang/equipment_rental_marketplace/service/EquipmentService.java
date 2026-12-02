@@ -171,10 +171,7 @@ public class EquipmentService {
 
     @Transactional(readOnly = true)
     public EquipmentDetailsResponse getById(UUID id) {
-        Equipment equipment = equipmentRepository.findById(id)
-                .filter(item -> item.getStatus() == EquipmentStatus.ACTIVE)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Оборудование не найдено"));
+        Equipment equipment = requireActiveEquipment(id);
 
         User owner = equipment.getOwner();
         return new EquipmentDetailsResponse(
@@ -190,12 +187,22 @@ public class EquipmentService {
 
     @Transactional(readOnly = true)
     public List<UnavailableDateRange> getUnavailableDates(UUID equipmentId) {
+        requireActiveEquipment(equipmentId);
+
         return orderRepository
                 .findAllByEquipment_IdAndStatusInOrderByStartDateAscEndDateAsc(
                         equipmentId, BLOCKING_ORDER_STATUSES)
                 .stream()
-                .map(order -> new UnavailableDateRange(order.getStartDate(), order.getEndDate()))
+                .map(order -> new UnavailableDateRange(
+                        order.getStartDate(), order.getEndDate()))
                 .toList();
+    }
+
+    private Equipment requireActiveEquipment(UUID id) {
+        return equipmentRepository.findById(id)
+                .filter(item -> item.getStatus() == EquipmentStatus.ACTIVE)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Оборудование не найдено"));
     }
 
 }

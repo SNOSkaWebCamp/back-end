@@ -62,7 +62,10 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.GET,
                                     "/api/auth/verify-email", "/api/equipment").permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/equipment/my").authenticated()
-                            .requestMatchers(HttpMethod.GET, "/api/equipment/{id}").permitAll().anyRequest().authenticated();
+                            .requestMatchers(HttpMethod.GET,
+                                    "/api/equipment/{id}",
+                                    "/api/equipment/{id}/availability").permitAll()
+                            .anyRequest().authenticated();
                 })
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
                 .build();
