@@ -1,10 +1,13 @@
 package ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.service;
 
+import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
@@ -17,6 +20,8 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.UUID;
 
 @Component
 public class EquipmentPhotoStorage {
@@ -32,19 +37,32 @@ public class EquipmentPhotoStorage {
         this.directory = Path.of(directory).toAbsolutePath().normalize();
     }
 
+    @PostConstruct
+    void initializeDirectory() {
+        try {
+            Files.createDirectories(directory);
+        } catch (IOException ex) {
+            throw new IllegalStateException(
+                    "Не удалось создать каталог фотографий: " + directory, ex);
+        }
+    }
+
     public Path directory() {
         return directory;
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
     public String save(MultipartFile image) {
         if (image.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Загрузите фотографию");
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Загрузите фотографию");
         }
 
         BufferedImage photo = readPhoto(image);
-        try {
-            Files.createDirectories(directory);
-            Path target = Files.createTempFile(directory, "photo-", ".png");
+        Path target = directory.resolve(UUID.randomUUID() + ".png");
+
+        try (var output = Files.newOutputStream(
+                target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
 
             TransactionSynchronizationManager.registerSynchronization(
                     new TransactionSynchronization() {
@@ -60,14 +78,15 @@ public class EquipmentPhotoStorage {
                         }
                     });
 
-            if (!ImageIO.write(photo, "png", target.toFile())) {
+            if (!ImageIO.write(photo, "png", output)) {
                 throw new IOException("PNG writer unavailable");
             }
-            return URL_PREFIX + target.getFileName();
         } catch (IOException ex) {
             throw new ResponseStatusException(
                     HttpStatus.INTERNAL_SERVER_ERROR, "Не удалось сохранить фотографию", ex);
         }
+
+        return URL_PREFIX + target.getFileName();
     }
 
     private BufferedImage readPhoto(MultipartFile image) {
