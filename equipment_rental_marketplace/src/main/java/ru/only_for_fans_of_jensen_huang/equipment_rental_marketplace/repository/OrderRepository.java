@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.UUID;
 
 public interface OrderRepository extends JpaRepository<Order, UUID> {
+    boolean existsByEquipment_IdAndStatus(UUID equipmentId, OrderStatus status);
+
 
     List<Order> findAllByEquipment_IdAndStatusInOrderByStartDateAscEndDateAsc(
             UUID equipmentId, Collection<OrderStatus> statuses

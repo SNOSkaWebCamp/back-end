@@ -15,7 +15,7 @@ import java.util.UUID;
 
 public interface EquipmentRepository extends JpaRepository<Equipment, UUID> {
     List<Equipment> findAllByStatus(EquipmentStatus status);
-    List<Equipment> findAllByOwner_Id(Long ownerId);
+    List<Equipment> findAllByOwner_IdAndStatus(Long ownerId, EquipmentStatus status);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Equipment> findByIdAndStatus(UUID id, EquipmentStatus status);
     @Query("""

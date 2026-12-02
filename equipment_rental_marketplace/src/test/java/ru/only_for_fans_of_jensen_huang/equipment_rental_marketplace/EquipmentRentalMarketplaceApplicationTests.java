@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailSendException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -15,6 +16,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.service.VerificationEmailService;
 
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.mockito.ArgumentMatchers.anyString;
@@ -25,7 +27,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.http.HttpHeaders.RETRY_AFTER;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -150,6 +154,47 @@ class EquipmentRentalMarketplaceApplicationTests {
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().exists(RETRY_AFTER));
         verify(verificationEmailService).sendVerificationEmail(eq(email), anyString());
+    }
+
+    @Test
+    void ownerCanUpdateAndDeactivateEquipment() throws Exception {
+        String email = "equipment-owner@example.com";
+        register(email, "OWNER").andExpect(status().isCreated());
+        confirm(sentToken(email)).andExpect(status().isNoContent());
+        String response = login(email, PASSWORD).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String accessToken = JsonPath.read(response, "$.accessToken");
+
+        UUID id = UUID.randomUUID();
+        String path = "/api/equipment/" + id;
+        String imageUrl = "/uploads/equipment/example.png";
+        jdbc.update("""
+                INSERT INTO equipment (id, user_id, title, description, price_per_day,
+                                       category, image_url, status, created_at)
+                SELECT ?, id, 'Old title', 'Old description', 20,
+                       'LIGHTING', ?, 'ACTIVE', now()
+                FROM users WHERE email = ?
+                """, id, imageUrl, email);
+
+        mvc.perform(multipart(HttpMethod.PUT, path)
+                        .header(AUTHORIZATION, "Bearer " + accessToken)
+                        .param("title", "New title")
+                        .param("description", "New description")
+                        .param("pricePerDay", "50.25")
+                        .param("category", "STAGE_PROJECTION"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.imageUrl").value(imageUrl));
+        mvc.perform(get(path))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("New title"))
+                .andExpect(jsonPath("$.pricePerDay").value(50.25));
+
+        mvc.perform(delete(path).header(AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(path)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/equipment/my").header(AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
     }
 
     private ResultActions register(String email, String role) throws Exception {

@@ -11,6 +11,7 @@ import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.CreateE
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.EquipmentDetailsResponse;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.EquipmentResponse;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.UnavailableDateRange;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.UpdateEquipmentRequest;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.*;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.EquipmentRepository;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.OrderRepository;
@@ -50,7 +51,52 @@ public class EquipmentService {
     @Transactional
     public EquipmentResponse createEquipment(CreateEquipmentRequest request) {
         User owner = currentOwner();
+        validateEquipmentRequest(request);
+        EquipmentCategory category = parseCategory(request.category());
 
+        String imageUrl = photoStorage.save(request.image());
+        Equipment equipment = new Equipment(
+                owner, request.title(), request.description(),
+                request.pricePerDay(), category.name(), imageUrl);
+
+        return toResponse(equipmentRepository.save(equipment));
+    }
+
+    @Transactional
+    public EquipmentResponse updateEquipment(UUID id, UpdateEquipmentRequest request) {
+        Equipment equipment = requireOwnedEquipmentForUpdate(id);
+        validateEquipmentRequest(request);
+        EquipmentCategory category = parseCategory(request.category());
+
+        String imageUrl = request.image() == null
+                ? equipment.getImageUrl()
+                : photoStorage.save(request.image());
+        equipment.updateDetails(request.title(), request.description(),
+                request.pricePerDay(), category.name(), imageUrl);
+        return toResponse(equipment);
+    }
+
+    @Transactional
+    public void deleteEquipment(UUID id) {
+        Equipment equipment = requireOwnedEquipmentForUpdate(id);
+        if (orderRepository.existsByEquipment_IdAndStatus(id, OrderStatus.PENDING)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Сначала обработайте ожидающие заявки на оборудование");
+        }
+        equipment.deactivate();
+    }
+
+    private Equipment requireOwnedEquipmentForUpdate(UUID id) {
+        Long ownerId = currentOwner().getId();
+        Equipment equipment = requireActiveEquipmentForUpdate(id);
+        if (!ownerId.equals(equipment.getOwner().getId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Оборудование принадлежит другому владельцу");
+        }
+        return equipment;
+    }
+
+    private void validateEquipmentRequest(Object request) {
         if (request == null) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Укажите данные оборудования");
@@ -62,23 +108,16 @@ public class EquipmentService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     violation.getPropertyPath() + " " + violation.getMessage());
         }
-        EquipmentCategory category;
+    }
+
+    private static EquipmentCategory parseCategory(String category) {
         try {
-            category = EquipmentCategory.valueOf(request.category());
+            return EquipmentCategory.valueOf(category);
         } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Недопустимая категория оборудования");
         }
-
-        String imageUrl = photoStorage.save(request.image());
-
-        Equipment equipment = new Equipment(
-                owner, request.title(), request.description(),
-                request.pricePerDay(), category.name(), imageUrl);
-
-        return toResponse(equipmentRepository.save(equipment));
     }
-
 
     @Transactional(readOnly = true)
     public List<EquipmentResponse> getAllEquipment(
@@ -170,7 +209,7 @@ public class EquipmentService {
 
         if (!"owner".equals(user.getRole())) {
             throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "Добавлять оборудование может только владелец");
+                    HttpStatus.FORBIDDEN, "Действие доступно только владельцу оборудования");
         }
 
         return user;
@@ -196,7 +235,7 @@ public class EquipmentService {
     public List<EquipmentResponse> getMyEquipment() {
         Long ownerId = currentOwner().getId();
 
-        return equipmentRepository.findAllByOwner_Id(ownerId).stream()
+        return equipmentRepository.findAllByOwner_IdAndStatus(ownerId, EquipmentStatus.ACTIVE).stream()
                 .map(EquipmentService::toResponse)
                 .toList();
     }

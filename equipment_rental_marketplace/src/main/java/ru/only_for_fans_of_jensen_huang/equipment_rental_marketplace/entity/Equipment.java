@@ -36,13 +36,21 @@ public class Equipment {
 
     public Equipment(User owner, String title, String description, BigDecimal pricePerDay, String category, String imageUrl) {
         this.owner = owner;
+        updateDetails(title, description, pricePerDay, category, imageUrl);
+        this.status = EquipmentStatus.ACTIVE;
+        this.createdAt = Instant.now();
+    }
+
+    public void updateDetails(String title, String description, BigDecimal pricePerDay, String category, String imageUrl) {
         this.title = title;
         this.description = description;
         this.pricePerDay = pricePerDay;
         this.category = category;
         this.imageUrl = imageUrl;
-        this.status = EquipmentStatus.ACTIVE;
-        this.createdAt = Instant.now();
+    }
+
+    public void deactivate() {
+        this.status = EquipmentStatus.INACTIVE;
     }
 
     @Column(nullable = false)

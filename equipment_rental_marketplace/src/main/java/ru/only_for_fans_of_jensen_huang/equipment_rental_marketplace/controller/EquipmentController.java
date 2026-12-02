@@ -9,6 +9,7 @@ import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.CreateE
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.EquipmentDetailsResponse;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.EquipmentResponse;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.UnavailableDateRange;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.UpdateEquipmentRequest;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.EquipmentCategory;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.service.EquipmentService;
 
@@ -60,6 +61,25 @@ public class EquipmentController {
     @GetMapping("/{id}")
     public EquipmentDetailsResponse getEquipmentById(@PathVariable("id") UUID id) {
         return equipmentService.getById(id);
+    }
+
+    @PutMapping(path = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public EquipmentResponse updateEquipment(
+            @PathVariable("id") UUID id,
+            @RequestParam("title") String title,
+            @RequestParam("description") String description,
+            @RequestParam("pricePerDay") BigDecimal pricePerDay,
+            @RequestParam("category") String category,
+            @RequestParam(name = "image", required = false) MultipartFile image
+    ) {
+        return equipmentService.updateEquipment(id, new UpdateEquipmentRequest(
+                title, description, pricePerDay, category, image));
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteEquipment(@PathVariable("id") UUID id) {
+        equipmentService.deleteEquipment(id);
     }
 
     @GetMapping("/{id}/availability")
