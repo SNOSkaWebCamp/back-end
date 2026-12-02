@@ -1,6 +1,9 @@
 package ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository;
 
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.Equipment;
@@ -13,7 +16,8 @@ import java.util.UUID;
 public interface EquipmentRepository extends JpaRepository<Equipment, UUID> {
     List<Equipment> findAllByStatus(EquipmentStatus status);
     List<Equipment> findAllByOwner_Id(Long ownerId);
-
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Equipment> findByIdAndStatus(UUID id, EquipmentStatus status);
     @Query("""
         select e from Equipment e
         where e.status = :status

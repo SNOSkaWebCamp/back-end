@@ -10,6 +10,7 @@ import java.util.UUID;
 public record OrderResponse(
         UUID id,
         UUID equipmentId,
+        String equipmentTitle,
         Long renterId,
         LocalDate startDate,
         LocalDate endDate,

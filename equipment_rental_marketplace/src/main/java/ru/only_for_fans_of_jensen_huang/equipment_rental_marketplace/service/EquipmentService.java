@@ -139,6 +139,11 @@ public class EquipmentService {
     public void ensureBookingAvailable(UUID equipmentId, LocalDate startDate, LocalDate endDate) {
         validateRentalDates(startDate, endDate);
 
+        if (startDate.isBefore(LocalDate.now())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Дата начала аренды уже прошла");
+        }
+
         if (!orderRepository.findBusyEquipmentIds(
                 List.of(equipmentId), BLOCKING_ORDER_STATUSES, startDate, endDate).isEmpty()) {
             throw new ResponseStatusException(
@@ -241,6 +246,12 @@ public class EquipmentService {
    Equipment requireActiveEquipment(UUID id) {
         return equipmentRepository.findById(id)
                 .filter(item -> item.getStatus() == EquipmentStatus.ACTIVE)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Оборудование не найдено"));
+    }
+
+    Equipment requireActiveEquipmentForUpdate(UUID id) {
+        return equipmentRepository.findByIdAndStatus(id, EquipmentStatus.ACTIVE)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Оборудование не найдено"));
     }
