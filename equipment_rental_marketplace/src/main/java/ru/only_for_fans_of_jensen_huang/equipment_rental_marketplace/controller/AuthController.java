@@ -38,7 +38,7 @@ public class AuthController {
 
     @PostMapping("/register")
     @Operation(summary = "Зарегистрировать пользователя",
-            description = "Создаёт учётную запись арендатора или владельца и отправляет письмо со ссылкой на 24 часа.",
+            description = "Создаёт учётную запись арендатора или владельца и отправляет код на почту.",
             responses = {
                     @ApiResponse(responseCode = "202", description = "Запрос обработан.",
                             content = @Content),
@@ -105,20 +105,28 @@ public class AuthController {
 
     @PostMapping("/verify-email")
     @Operation(summary = "Подтвердить адрес электронной почты",
-            description = "Подтверждает адрес по одноразовому токену из письма и устанавливает пароль для входа. Ссылка действует 24 часа.",
+            description = "Подтверждает адрес по одноразовому коду из письма, устанавливает пароль и выдаёт JWT. Код действует 10 минут.",
             responses = {
-                    @ApiResponse(responseCode = "204", description = "Адрес подтверждён.", content = @Content),
-                    @ApiResponse(responseCode = "400", description = "Токен отсутствует, недействителен, использован или просрочен.",
+                    @ApiResponse(responseCode = "200", description = "Адрес подтверждён. Вход выполнен.",
+                            content = @Content(mediaType = "application/json", schema = @Schema(implementation = LoginResponse.class))),
+                    @ApiResponse(responseCode = "400", description = "Код отсутствует, недействителен, использован или просрочен.",
+                            content = @Content),
+                    @ApiResponse(responseCode = "429", description = "Слишком много попыток подтверждения.",
+                            headers = @Header(name = HttpHeaders.RETRY_AFTER, schema = @Schema(type = "integer")),
                             content = @Content)
             })
-    public ResponseEntity<Void> verifyEmail(
-            @Valid @RequestBody VerifyEmailRequest request) {
-        authService.verifyEmail(request.token(), request.password());
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<LoginResponse> verifyEmail(
+            @Valid @RequestBody VerifyEmailRequest request, HttpServletRequest servletRequest) {
+        long retryAfter = authRateLimiter.checkVerification(servletRequest.getRemoteAddr(), request.email());
+        if (retryAfter > 0) {
+            return tooManyRequests(retryAfter);
+        }
+        String accessToken = authService.verifyEmail(request.email(), request.code(), request.password());
+        return ResponseEntity.ok(new LoginResponse(accessToken));
     }
     @PostMapping("/resend-verification")
     @Operation(summary = "Повторить отправку письма",
-            description = "Для неподтверждённой учётной записи создаёт новую ссылку и заменяет предыдущую. "
+            description = "Для неподтверждённой учётной записи создаёт новый код и заменяет предыдущий. "
                     + "Для неизвестного или уже подтверждённого адреса также возвращает 202.",
             responses = {
                     @ApiResponse(responseCode = "202", description = "Запрос обработан.", content = @Content),

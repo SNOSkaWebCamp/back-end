@@ -4,9 +4,12 @@ import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.BatchSize;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 @Entity
@@ -33,6 +36,13 @@ public class Equipment {
     private String category;
     @Column(nullable = false)
     private String imageUrl;
+
+    @ElementCollection
+    @CollectionTable(name = "equipment_additional_photos", joinColumns = @JoinColumn(name = "equipment_id"))
+    @OrderColumn(name = "position", nullable = false)
+    @Column(name = "image_url", nullable = false)
+    @BatchSize(size = 32)
+    private List<String> additionalPhotoUrls = new ArrayList<>();
 
     public Equipment(User owner, String title, String description, BigDecimal pricePerDay, String category, String imageUrl) {
         this.owner = owner;

@@ -15,13 +15,13 @@ import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.Registe
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.User;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.UserRepository;
 
+import javax.crypto.Mac;
+import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
 
@@ -31,25 +31,30 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final Duration CODE_LIFETIME = Duration.ofMinutes(10);
     private final VerificationEmailService verificationEmailService;
     private final JwtService jwtService;
+    private final SecretKey jwtSecretKey;
 
-    private static String hashToken(String token) {
+    private String hashCode(String email, String code) {
         try {
-            byte[] hash = MessageDigest.getInstance("SHA-256")
-                    .digest(token.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 недоступен", e);
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(jwtSecretKey);
+            byte[] value = ("email-verification:" + email + ":" + code).getBytes(StandardCharsets.UTF_8);
+            return HexFormat.of().formatHex(mac.doFinal(value));
+        } catch (GeneralSecurityException ex) {
+            throw new IllegalStateException("Не удалось вычислить хеш кода подтверждения", ex);
         }
     }
 
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder,
-                       VerificationEmailService verificationEmailService, JwtService jwtService) {
+                       VerificationEmailService verificationEmailService, JwtService jwtService,
+                       SecretKey jwtSecretKey) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.verificationEmailService = verificationEmailService;
         this.jwtService = jwtService;
+        this.jwtSecretKey = jwtSecretKey;
     }
 
     @Transactional
@@ -71,9 +76,8 @@ public class AuthService {
                 passwordHash,
                 request.role().toLowerCase(Locale.ROOT));
 
-        String token = generateVerificationToken();
-        Instant expiresAt = Instant.now().plus(Duration.ofHours(24));
-        user.setEmailVerificationToken(hashToken(token), expiresAt);
+        String code = generateVerificationCode();
+        user.setEmailVerificationToken(hashCode(email, code), Instant.now().plus(CODE_LIFETIME));
         try {
             userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException ex) {
@@ -84,7 +88,7 @@ public class AuthService {
             throw ex;
         }
 
-        sendVerificationEmail(email, token);
+        sendVerificationEmail(email, code);
     }
 
     public static final class DuplicateRegistrationException extends RuntimeException {
@@ -93,35 +97,30 @@ public class AuthService {
         }
     }
 
-    private void sendVerificationEmail(String email, String token) {
+    private void sendVerificationEmail(String email, String code) {
         try {
-            verificationEmailService.sendVerificationEmail(email, token);
+            verificationEmailService.sendVerificationEmail(email, code);
         } catch (MailException ex) {
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE, "Не удалось отправить письмо. Повторите попытку позже", ex);
         }
     }
 
-    private static String generateVerificationToken() {
-        byte[] randomBytes = new byte[32];
-        SECURE_RANDOM.nextBytes(randomBytes);
-
-        return Base64.getUrlEncoder()
-                .withoutPadding()
-                .encodeToString(randomBytes);
+    private static String generateVerificationCode() {
+        return String.format(Locale.ROOT, "%08d", SECURE_RANDOM.nextInt(100_000_000));
     }
 
     @Transactional
     public void resendVerification(String email) {
         String normalizedEmail = EmailAddress.normalize(email);
-        String token = generateVerificationToken();
-        Instant expiresAt = Instant.now().plus(Duration.ofHours(24));
+        String code = generateVerificationCode();
+        Instant expiresAt = Instant.now().plus(CODE_LIFETIME);
 
         int updated = userRepository.replaceVerificationToken(
-                normalizedEmail, hashToken(token), expiresAt);
+                normalizedEmail, hashCode(normalizedEmail, code), expiresAt);
 
         if (updated == 1) {
-            sendVerificationEmail(normalizedEmail, token);
+            sendVerificationEmail(normalizedEmail, code);
         }
     }
 
@@ -165,24 +164,26 @@ public class AuthService {
     }
 
     @Transactional
-    public void verifyEmail(String token, String password) {
+    public String verifyEmail(String email, String code, String password) {
         if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Пароль должен занимать не больше 72 байт в UTF-8");
         }
-        String tokenHash = hashToken(token);
-        if (!userRepository.existsByVerificationTokenHashAndVerificationTokenExpiresAtAfterAndEmailVerifiedFalse(
-                tokenHash, Instant.now())) {
-            throw invalidVerificationLink();
+        String normalizedEmail = EmailAddress.normalize(email);
+        User user = userRepository.findByEmail(normalizedEmail).orElseThrow(AuthService::invalidVerificationCode);
+        String tokenHash = hashCode(normalizedEmail, code);
+        if (!user.acceptsVerificationCode(tokenHash, Instant.now())) {
+            throw invalidVerificationCode();
         }
         String passwordHash = passwordEncoder.encode(password);
-        if (userRepository.confirmEmail(tokenHash, Instant.now(), passwordHash) == 0) {
-            throw invalidVerificationLink();
+        if (userRepository.confirmEmail(user.getId(), tokenHash, Instant.now(), passwordHash) == 0) {
+            throw invalidVerificationCode();
         }
+        return jwtService.issueToken(user.getId().toString());
     }
 
-    private static ResponseStatusException invalidVerificationLink() {
+    private static ResponseStatusException invalidVerificationCode() {
         return new ResponseStatusException(
-                HttpStatus.BAD_REQUEST, "Ссылка недействительна или истекла");
+                HttpStatus.BAD_REQUEST, "Код недействителен или срок его действия истёк");
     }
 }

@@ -31,12 +31,9 @@ public class User {
     @ColumnTransformer(read = "cast(role as text)", write = "cast(? as users_role)")
     private String role;
 
-    // JPA persists both fields. The repository reads them from SQL.
-    @SuppressWarnings({"unused", "FieldCanBeLocal"})
     @Column(name = "verification_token")
     private String verificationTokenHash;
 
-    @SuppressWarnings({"unused", "FieldCanBeLocal"})
     @Column(name = "verification_token_expires_at")
     private Instant verificationTokenExpiresAt;
 
@@ -50,6 +47,11 @@ public class User {
     public void setEmailVerificationToken(String tokenHash, Instant expiresAt) {
         this.verificationTokenHash = tokenHash;
         this.verificationTokenExpiresAt = expiresAt;
+    }
+
+    public boolean acceptsVerificationCode(String tokenHash, Instant now) {
+        return !emailVerified && tokenHash.equals(verificationTokenHash)
+                && verificationTokenExpiresAt != null && verificationTokenExpiresAt.isAfter(now);
     }
 
     @Getter

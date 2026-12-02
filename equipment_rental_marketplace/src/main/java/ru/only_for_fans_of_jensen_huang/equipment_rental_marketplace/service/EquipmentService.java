@@ -5,6 +5,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.validation.Validator;
 import org.springframework.web.server.ResponseStatusException;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.CreateEquipmentRequest;
@@ -26,6 +27,7 @@ import java.util.UUID;
 
 @Service
 public class EquipmentService {
+    private static final int MAX_ADDITIONAL_PHOTOS = 5;
     private final EquipmentRepository equipmentRepository;
     private final UserRepository userRepository;
     private final Validator validator;
@@ -55,10 +57,12 @@ public class EquipmentService {
         validateEquipmentRequest(request);
         EquipmentCategory category = parseCategory(request.category());
 
+        validatePhotoCount(0, request.additionalPhotos());
         String imageUrl = photoStorage.save(request.image());
         Equipment equipment = new Equipment(
                 owner, request.title(), request.description(),
                 request.pricePerDay(), category.name(), imageUrl);
+        addPhotos(equipment, request.additionalPhotos());
 
         return toResponse(equipmentRepository.save(equipment));
     }
@@ -69,6 +73,7 @@ public class EquipmentService {
         validateEquipmentRequest(request);
         EquipmentCategory category = parseCategory(request.category());
 
+        validatePhotoCount(equipment.getAdditionalPhotoUrls().size(), request.additionalPhotos());
         String imageUrl = equipment.getImageUrl();
         if (request.image() != null) {
             String replacement = photoStorage.save(request.image());
@@ -77,7 +82,21 @@ public class EquipmentService {
         }
         equipment.updateDetails(request.title(), request.description(),
                 request.pricePerDay(), category.name(), imageUrl);
+        addPhotos(equipment, request.additionalPhotos());
         return toResponse(equipment);
+    }
+
+    private static void validatePhotoCount(int existing, List<MultipartFile> photos) {
+        if (existing + photos.size() > MAX_ADDITIONAL_PHOTOS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Можно добавить не более пяти дополнительных фотографий");
+        }
+    }
+
+    private void addPhotos(Equipment equipment, List<MultipartFile> photos) {
+        for (MultipartFile photo : photos) {
+            equipment.getAdditionalPhotoUrls().add(photoStorage.save(photo));
+        }
     }
 
     @Transactional
@@ -229,6 +248,7 @@ public class EquipmentService {
                 equipment.getPricePerDay(),
                 equipment.getCategory(),
                 equipment.getImageUrl(),
+                List.copyOf(equipment.getAdditionalPhotoUrls()),
                 equipment.getStatus().name(),
                 equipment.getCreatedAt()
         );
@@ -257,6 +277,7 @@ public class EquipmentService {
                 equipment.getPricePerDay(),
                 equipment.getCategory(),
                 equipment.getImageUrl(),
+                List.copyOf(equipment.getAdditionalPhotoUrls()),
                 new EquipmentDetailsResponse.PublicOwner(owner.getId(), owner.getName())
         );
     }

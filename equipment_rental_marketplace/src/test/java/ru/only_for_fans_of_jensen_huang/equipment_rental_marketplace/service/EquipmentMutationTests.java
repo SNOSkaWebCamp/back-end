@@ -7,6 +7,7 @@ import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -48,8 +49,9 @@ class EquipmentMutationTests {
         when(equipmentRepository.findByIdAndStatus(id, EquipmentStatus.ACTIVE)).thenReturn(Optional.of(equipment));
     }
 
-    private UpdateEquipmentRequest request(org.springframework.web.multipart.MultipartFile image) {
-        return new UpdateEquipmentRequest("New", "New description", BigDecimal.TEN, "LIGHTING", image);
+    private UpdateEquipmentRequest request(MultipartFile image, MultipartFile... additionalPhotos) {
+        return new UpdateEquipmentRequest("New", "New description", BigDecimal.TEN,
+                "LIGHTING", image, List.of(additionalPhotos));
     }
 
     private void expectStatus(HttpStatus status, Runnable action) {
@@ -72,6 +74,25 @@ class EquipmentMutationTests {
         var image = new MockMultipartFile("image", "new.jpg", "image/jpeg", new byte[]{1});
         when(photos.save(image)).thenReturn("/new.jpg");
         assertThat(service.updateEquipment(id, request(image)).imageUrl()).isEqualTo("/new.jpg");
+    }
+
+    @Test void appendsPhotosInOrderAndEnforcesTotalLimitBeforeSaving() {
+        authenticate("owner");
+        equipment.getAdditionalPhotoUrls().addAll(List.of("/1.png", "/2.png", "/3.png"));
+        var front = new MockMultipartFile("additionalPhotos", new byte[]{1});
+        var side = new MockMultipartFile("additionalPhotos", new byte[]{2});
+        when(photos.save(front)).thenReturn("/front.png");
+        when(photos.save(side)).thenReturn("/side.png");
+
+        var response = service.updateEquipment(id, request(null, front, side));
+        assertThat(response.imageUrl()).isEqualTo("/old.jpg");
+        assertThat(response.additionalPhotoUrls())
+                .containsExactly("/1.png", "/2.png", "/3.png", "/front.png", "/side.png");
+
+        var extra = new MockMultipartFile("additionalPhotos", new byte[]{3});
+        expectStatus(HttpStatus.BAD_REQUEST, () -> service.updateEquipment(id, request(front, extra)));
+        verify(photos, never()).save(extra);
+        verify(photos).save(front);
     }
 
     @Test void deleteDeactivatesEquipment() {
@@ -122,10 +143,10 @@ class EquipmentMutationTests {
     @Test void invalidUpdatesDoNotChangeEquipmentOrStorePhotos() {
         authenticate("owner");
         for (var invalid : List.of(
-                new UpdateEquipmentRequest("", "Description", BigDecimal.TEN, "OTHER", null),
-                new UpdateEquipmentRequest("Title", "", BigDecimal.TEN, "OTHER", null),
-                new UpdateEquipmentRequest("Title", "Description", BigDecimal.ZERO, "OTHER", null),
-                new UpdateEquipmentRequest("Title", "Description", BigDecimal.TEN, "UNKNOWN", null))) {
+                new UpdateEquipmentRequest("", "Description", BigDecimal.TEN, "OTHER", null, List.of()),
+                new UpdateEquipmentRequest("Title", "", BigDecimal.TEN, "OTHER", null, List.of()),
+                new UpdateEquipmentRequest("Title", "Description", BigDecimal.ZERO, "OTHER", null, List.of()),
+                new UpdateEquipmentRequest("Title", "Description", BigDecimal.TEN, "UNKNOWN", null, List.of()))) {
             expectStatus(HttpStatus.BAD_REQUEST, () -> service.updateEquipment(id, invalid));
         }
         assertThat(equipment.getTitle()).isEqualTo("Old");

@@ -17,9 +17,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmail(String Email);
 
 
-    boolean existsByVerificationTokenHashAndVerificationTokenExpiresAtAfterAndEmailVerifiedFalse(
-            String tokenHash, Instant now);
-
     @Modifying
     @Query(value = """
             UPDATE users
@@ -27,11 +24,13 @@ public interface UserRepository extends JpaRepository<User, Long> {
                 password_hash = :passwordHash,
                 verification_token = NULL,
                 verification_token_expires_at = NULL
-            WHERE verification_token = :tokenHash
+            WHERE id = :userId
+              AND verification_token = :tokenHash
               AND verification_token_expires_at > :now
               AND is_email_verified = false
             """, nativeQuery = true)
     int confirmEmail(
+            @Param("userId") Long userId,
             @Param("tokenHash") String tokenHash,
             @Param("now") Instant now,
             @Param("passwordHash") String passwordHash

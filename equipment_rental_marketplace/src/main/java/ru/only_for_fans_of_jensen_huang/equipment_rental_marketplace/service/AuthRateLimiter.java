@@ -28,6 +28,7 @@ public class AuthRateLimiter {
 
     private final Map<String, Integer> attemptsByIp = new HashMap<>();
     private final Map<LoginKey, Integer> attemptsByPair = new HashMap<>();
+    private final Map<String, Integer> verificationsByEmail = new HashMap<>();
     private final Map<String, Integer> registrationsByIp = new HashMap<>();
     private long windowStartedAt = System.nanoTime();
 
@@ -38,6 +39,7 @@ public class AuthRateLimiter {
         if (elapsed >= WINDOW_NANOS) {
             attemptsByIp.clear();
             attemptsByPair.clear();
+            verificationsByEmail.clear();
             registrationsByIp.clear();
             windowStartedAt = now;
             elapsed = 0;
@@ -77,6 +79,22 @@ public class AuthRateLimiter {
 
         return 0;
     }
+    public synchronized long checkVerification(String ip, String email) {
+        long ipRetryAfter = checkLogin(ip, email);
+        if (ipRetryAfter > 0) {
+            return ipRetryAfter;
+        }
+
+        String normalizedEmail = EmailAddress.normalize(email);
+        int attempts = verificationsByEmail.getOrDefault(normalizedEmail, 0);
+        if (attempts >= IP_EMAIL_LIMIT
+                || (attempts == 0 && verificationsByEmail.size() >= MAX_TRACKED_PAIRS)) {
+            return Math.max(1, retryAfterSeconds(WINDOW_NANOS - (System.nanoTime() - windowStartedAt)));
+        }
+        verificationsByEmail.put(normalizedEmail, attempts + 1);
+        return 0;
+    }
+
     public synchronized long checkResend(String ip, String email) {
         String normalizedEmail = EmailAddress.normalize(email);
         long now = System.nanoTime();

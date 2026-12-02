@@ -7,12 +7,14 @@ import jakarta.validation.constraints.Size;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 public record UpdateEquipmentRequest(
         @NotBlank @Size(max = 255) String title,
         @NotBlank @Size(max = 255) String description,
         @NotNull @Positive BigDecimal pricePerDay,
         @NotBlank @Size(max = 255) String category,
-        MultipartFile image
+        MultipartFile image,
+        List<MultipartFile> additionalPhotos
 ) {
 }

@@ -8,6 +8,7 @@ import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.Registe
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.User;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.UserRepository;
 
+import javax.crypto.spec.SecretKeySpec;
 import java.sql.SQLException;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,7 +24,8 @@ class AuthServiceTests {
     private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
     private final VerificationEmailService emailService = mock(VerificationEmailService.class);
     private final AuthService authService =
-            new AuthService(repository, passwordEncoder, emailService, mock(JwtService.class));
+            new AuthService(repository, passwordEncoder, emailService, mock(JwtService.class),
+                    new SecretKeySpec(new byte[32], "HmacSHA256"));
     private final RegisterRequest request =
             new RegisterRequest("Test User", "Test@Example.com", "StrongPass1!", "RENTER");
 

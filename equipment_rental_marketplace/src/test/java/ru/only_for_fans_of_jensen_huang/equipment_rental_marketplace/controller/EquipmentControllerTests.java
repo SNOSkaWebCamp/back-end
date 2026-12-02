@@ -9,6 +9,7 @@ import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.UpdateE
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.service.EquipmentService;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.Mockito.mock;
@@ -28,8 +29,12 @@ class EquipmentControllerTests {
     @Test
     void putBindsMultipartFieldsWithOptionalPhoto() throws Exception {
         var image = new MockMultipartFile("image", "equipment.png", "image/png", new byte[]{1});
+        var first = new MockMultipartFile("additionalPhotos", "front.png", "image/png", new byte[]{2});
+        var second = new MockMultipartFile("additionalPhotos", "side.png", "image/png", new byte[]{3});
         for (var photo : new MockMultipartFile[]{null, image}) {
             var request = multipart(HttpMethod.PUT, path)
+                    .file(first)
+                    .file(second)
                     .param("title", "Projector")
                     .param("description", "Portable projector")
                     .param("pricePerDay", "50.25")
@@ -41,7 +46,8 @@ class EquipmentControllerTests {
             mvc.perform(request).andExpect(status().isOk());
 
             verify(service).updateEquipment(id, new UpdateEquipmentRequest(
-                    "Projector", "Portable projector", new BigDecimal("50.25"), "STAGE_PROJECTION", photo));
+                    "Projector", "Portable projector", new BigDecimal("50.25"), "STAGE_PROJECTION",
+                    photo, List.of(first, second)));
         }
     }
 

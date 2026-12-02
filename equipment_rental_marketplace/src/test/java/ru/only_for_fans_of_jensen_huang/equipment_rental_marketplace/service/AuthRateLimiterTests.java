@@ -9,6 +9,15 @@ class AuthRateLimiterTests {
     private final AuthRateLimiter limiter = new AuthRateLimiter();
 
     @Test
+    void verificationLimitFollowsEmailAcrossIps() {
+        for (int attempt = 1; attempt <= 5; attempt++) {
+            assertThat(limiter.checkVerification("192.0.2." + attempt, "user@example.com")).isZero();
+        }
+        assertThat(limiter.checkVerification("192.0.2.6", "USER@example.com")).isPositive();
+        assertThat(limiter.checkVerification("192.0.2.6", "other@example.com")).isZero();
+    }
+
+    @Test
     void registrationLimitIsPerIpAndIndependentFromLogin() {
         String ip = "192.0.2.1";
         for (int attempt = 0; attempt < 5; attempt++) {

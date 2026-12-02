@@ -34,10 +34,11 @@ public class EquipmentController {
             @RequestParam("description") String description,
             @RequestParam("pricePerDay") BigDecimal pricePerDay,
             @RequestParam("category") String category,
-            @RequestParam("image") MultipartFile image
+            @RequestParam("image") MultipartFile image,
+            @RequestParam(name = "additionalPhotos", required = false) List<MultipartFile> additionalPhotos
     ) {
         return equipmentService.createEquipment(new CreateEquipmentRequest(
-                title, description, pricePerDay, category, image));
+                title, description, pricePerDay, category, image, photosOrEmpty(additionalPhotos)));
     }
 
     @GetMapping
@@ -70,10 +71,11 @@ public class EquipmentController {
             @RequestParam("description") String description,
             @RequestParam("pricePerDay") BigDecimal pricePerDay,
             @RequestParam("category") String category,
-            @RequestParam(name = "image", required = false) MultipartFile image
+            @RequestParam(name = "image", required = false) MultipartFile image,
+            @RequestParam(name = "additionalPhotos", required = false) List<MultipartFile> additionalPhotos
     ) {
         return equipmentService.updateEquipment(id, new UpdateEquipmentRequest(
-                title, description, pricePerDay, category, image));
+                title, description, pricePerDay, category, image, photosOrEmpty(additionalPhotos)));
     }
 
     @DeleteMapping("/{id}")
@@ -85,6 +87,10 @@ public class EquipmentController {
     @GetMapping("/{id}/availability")
     public List<UnavailableDateRange> getAvailability(@PathVariable UUID id) {
         return equipmentService.getUnavailableDates(id);
+    }
+
+    private static List<MultipartFile> photosOrEmpty(List<MultipartFile> photos) {
+        return photos == null ? List.of() : photos;
     }
 
     private static LocalDate parseCatalogDate(String value) {
