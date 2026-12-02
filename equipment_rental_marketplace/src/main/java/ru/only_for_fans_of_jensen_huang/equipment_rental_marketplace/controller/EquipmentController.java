@@ -1,7 +1,9 @@
 package ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.controller;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.CreateEquipmentRequest;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.EquipmentDetailsResponse;
@@ -24,10 +26,17 @@ public class EquipmentController {
         this.equipmentService = equipmentService;
     }
 
-    @PostMapping
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
-    public EquipmentResponse createEquipment(@RequestBody CreateEquipmentRequest request) {
-        return equipmentService.createEquipment(request);
+    public EquipmentResponse createEquipment(
+            @RequestParam("title") String title,
+            @RequestParam("description") String description,
+            @RequestParam("pricePerDay") BigDecimal pricePerDay,
+            @RequestParam("category") String category,
+            @RequestParam("image") MultipartFile image
+    ) {
+        return equipmentService.createEquipment(new CreateEquipmentRequest(
+                title, description, pricePerDay, category, image));
     }
 
     @GetMapping

@@ -17,8 +17,6 @@ import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.UserRepository;
 
 import java.math.BigDecimal;
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
@@ -29,6 +27,7 @@ public class EquipmentService {
     private final EquipmentRepository equipmentRepository;
     private final UserRepository userRepository;
     private final Validator validator;
+    private final EquipmentPhotoStorage photoStorage;
     private static final Set<OrderStatus> BLOCKING_ORDER_STATUSES = Set.of(
             OrderStatus.AWAITING_DEPOSIT,
             OrderStatus.IN_RENT,
@@ -39,11 +38,12 @@ public class EquipmentService {
 
     public EquipmentService(EquipmentRepository equipmentRepository,
                             UserRepository userRepository,
-                            Validator validator,
+                            Validator validator, EquipmentPhotoStorage photoStorage,
                             OrderRepository orderRepository) {
         this.equipmentRepository = equipmentRepository;
         this.userRepository = userRepository;
         this.validator = validator;
+        this.photoStorage = photoStorage;
         this.orderRepository = orderRepository;
     }
 
@@ -70,15 +70,12 @@ public class EquipmentService {
                     HttpStatus.BAD_REQUEST, "Недопустимая категория оборудования");
         }
 
-        if (!isPhotoUrl(request.imageUrl())) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Ссылка на фото должна быть URL с http:// или https://");
-        }
-
+        String imageUrl = photoStorage.save(request.image());
 
         Equipment equipment = new Equipment(
                 owner, request.title(), request.description(),
-                request.pricePerDay(), category.name(), request.imageUrl());
+                request.pricePerDay(), category.name(), imageUrl);
+
         return toResponse(equipmentRepository.save(equipment));
     }
 
@@ -193,17 +190,7 @@ public class EquipmentService {
         );
     }
 
-    private static boolean isPhotoUrl(String value) {
-        try {
-            URI uri = new URI(value);
-            String scheme = uri.getScheme();
 
-            return uri.getHost() != null
-                    && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme));
-        } catch (URISyntaxException ex) {
-            return false;
-        }
-    }
 
     @Transactional(readOnly = true)
     public List<EquipmentResponse> getMyEquipment() {
@@ -243,7 +230,7 @@ public class EquipmentService {
                 .toList();
     }
 
-   Equipment requireActiveEquipment(UUID id) {
+    Equipment requireActiveEquipment(UUID id) {
         return equipmentRepository.findById(id)
                 .filter(item -> item.getStatus() == EquipmentStatus.ACTIVE)
                 .orElseThrow(() -> new ResponseStatusException(

@@ -65,6 +65,7 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.GET,
                                     "/api/equipment/{id}",
                                     "/api/equipment/{id}/availability").permitAll()
+                            .requestMatchers(HttpMethod.GET, "/api/equipment/photos/**").permitAll()
                             .anyRequest().authenticated();
                 })
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
