@@ -15,7 +15,7 @@ public record RegisterRequest(
                 format = "password")
         @NotBlank @Size(min=8)
         @Pattern(
-                regexp = "(?U)^(?=.*\\p{Lu})(?=.*\\p{Ll})(?=.*\\p{Nd})(?=.*[\\p{P}\\p{S}])\\S+$",
+                regexp = RegisterRequest.PASSWORD_PATTERN,
                 message = "Пароль должен содержать заглавную и строчную буквы, цифру и спецсимвол, без пробелов"
         ) String password,
         @Schema(description = "Роль при регистрации. RENTER — арендатор, OWNER — владелец.",
@@ -23,5 +23,5 @@ public record RegisterRequest(
         @NotBlank @Pattern(regexp = "RENTER|OWNER") String role
 )
 {
-
+    public static final String PASSWORD_PATTERN = "(?U)^(?=.*\\p{Lu})(?=.*\\p{Ll})(?=.*\\p{Nd})(?=.*[\\p{P}\\p{S}])\\S+$";
 }

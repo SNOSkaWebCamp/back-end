@@ -69,9 +69,12 @@ public class EquipmentService {
         validateEquipmentRequest(request);
         EquipmentCategory category = parseCategory(request.category());
 
-        String imageUrl = request.image() == null
-                ? equipment.getImageUrl()
-                : photoStorage.save(request.image());
+        String imageUrl = equipment.getImageUrl();
+        if (request.image() != null) {
+            String replacement = photoStorage.save(request.image());
+            photoStorage.discardAfterCommit(imageUrl);
+            imageUrl = replacement;
+        }
         equipment.updateDetails(request.title(), request.description(),
                 request.pricePerDay(), category.name(), imageUrl);
         return toResponse(equipment);

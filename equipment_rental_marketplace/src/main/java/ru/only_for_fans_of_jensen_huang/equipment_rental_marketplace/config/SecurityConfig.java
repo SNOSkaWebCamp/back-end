@@ -59,9 +59,8 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.POST,
                                     "/api/auth/register",
                                     "/api/auth/login",
-                                    "/api/auth/resend-verification").permitAll()
-                            .requestMatchers(HttpMethod.GET,
-                                    "/api/auth/verify-email", "/api/equipment").permitAll()
+                                    "/api/auth/resend-verification", "/api/auth/verify-email").permitAll()
+                            .requestMatchers(HttpMethod.GET, "/api/equipment").permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/equipment/my").authenticated()
                             .requestMatchers(HttpMethod.GET,
                                     "/api/equipment/{id}",

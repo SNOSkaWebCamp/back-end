@@ -24,7 +24,7 @@ public class VerificationEmailService {
 
     public void sendVerificationEmail(String email, String token) {
         String link = UriComponentsBuilder.fromUriString(verificationUrl)
-                .queryParam("token", "{token}")
+                .fragment("token={token}")
                 .encode()
                 .buildAndExpand(token)
                 .toUriString();
@@ -34,7 +34,7 @@ public class VerificationEmailService {
                 <html lang="ru">
                 <body style="font-family:Arial,sans-serif;color:#172033">
                   <p>Здравствуйте!</p>
-                  <p>Подтвердите адрес почты для аккаунта на маркетплейсе аренды оборудования.</p>
+                  <p>Подтвердите адрес почты для аккаунта на маркетплейсе аренды оборудования и задайте пароль для входа.</p>
                   <p><a href="%s" style="display:inline-block;padding:12px 18px;
                     background:#1d4ed8;color:#fff;border-radius:6px;text-decoration:none">
                     Подтвердить почту

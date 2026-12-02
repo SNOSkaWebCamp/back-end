@@ -19,6 +19,8 @@ import javax.imageio.ImageReader;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.io.FilterOutputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -35,14 +37,21 @@ public class EquipmentPhotoStorage {
     private static final Logger LOG = LoggerFactory.getLogger(EquipmentPhotoStorage.class);
     private static final long MAX_PIXELS = 16_000_000L;
     private static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
+    private static final int MAX_STORED_PHOTOS = 10_000;
     private static final Set<String> ALLOWED_FORMATS = Set.of("JPEG", "PNG", "WEBP");
     private static final String UNSUPPORTED_FORMAT_MESSAGE =
             "Поддерживаются только JPG, JPEG, PNG и WebP";
 
     private final Path directory;
+    private final long maxStorageBytes;
 
-    public EquipmentPhotoStorage(@Value("${app.equipment.photos-dir}") String directory) {
+    public EquipmentPhotoStorage(@Value("${app.equipment.photos-dir}") String directory,
+            @Value("${app.equipment.photos-max-storage-bytes:1073741824}") long maxStorageBytes) {
         this.directory = Path.of(directory).toAbsolutePath().normalize();
+        if (maxStorageBytes <= 0) {
+            throw new IllegalArgumentException("Photo storage budget must be positive");
+        }
+        this.maxStorageBytes = maxStorageBytes;
     }
 
     @PostConstruct
@@ -60,7 +69,7 @@ public class EquipmentPhotoStorage {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public String save(MultipartFile image) {
+    public synchronized String save(MultipartFile image) {
         if (image.isEmpty()) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Загрузите фотографию");
@@ -72,32 +81,107 @@ public class EquipmentPhotoStorage {
         BufferedImage photo = readPhoto(image);
         Path target = directory.resolve(UUID.randomUUID() + ".png");
 
-        try (var output = Files.newOutputStream(
-                target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
-
-            TransactionSynchronizationManager.registerSynchronization(
-                    new TransactionSynchronization() {
-                        @Override
-                        public void afterCompletion(int status) {
-                            if (status == STATUS_ROLLED_BACK) {
-                                try {
-                                    Files.deleteIfExists(target);
-                                } catch (IOException ex) {
-                                    LOG.warn("Не удалось удалить файл после отката: {}", target, ex);
-                                }
-                            }
-                        }
-                    });
-
-            if (!ImageIO.write(photo, "png", output)) {
-                throw new IOException("PNG writer unavailable");
+        boolean created = false;
+        try {
+            long remaining = remainingStorageBytes();
+            try (var output = new BudgetOutputStream(Files.newOutputStream(
+                    target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE), remaining)) {
+                created = true;
+                if (!ImageIO.write(photo, "png", output)) {
+                    throw new IOException("PNG writer unavailable");
+                }
             }
-        } catch (IOException ex) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status == STATUS_ROLLED_BACK) {
+                        deletePhoto(target);
+                    }
+                }
+            });
+        } catch (IOException | RuntimeException ex) {
+            if (created) {
+                deletePhoto(target);
+            }
+            if (ex instanceof ResponseStatusException status) {
+                throw status;
+            }
+            if (ex.getCause() instanceof ResponseStatusException status) {
+                throw status;
+            }
             throw new ResponseStatusException(
                     HttpStatus.INTERNAL_SERVER_ERROR, "Не удалось сохранить фотографию", ex);
         }
-
         return URL_PREFIX + target.getFileName();
+    }
+
+    private long remainingStorageBytes() throws IOException {
+        long remaining = maxStorageBytes;
+        int filesCount = 0;
+        try (var files = Files.walk(directory)) {
+            var regularFiles = files.filter(Files::isRegularFile).iterator();
+            while (regularFiles.hasNext()) {
+                long size = Files.size(regularFiles.next());
+                if (size >= remaining || ++filesCount >= MAX_STORED_PHOTOS) {
+                    throw storageFull();
+                }
+                remaining -= size;
+            }
+        }
+        return remaining;
+    }
+
+    void discardAfterCommit(String url) {
+        if (url == null || !url.startsWith(URL_PREFIX)) {
+            return;
+        }
+        String filename = url.substring(URL_PREFIX.length());
+        if (!filename.matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.png")) {
+            return;
+        }
+        Path target = directory.resolve(filename);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                deletePhoto(target);
+            }
+        });
+    }
+
+    private synchronized void deletePhoto(Path photo) {
+        try {
+            Files.deleteIfExists(photo);
+        } catch (IOException ex) {
+            LOG.warn("Не удалось удалить файл фотографии: {}", photo, ex);
+        }
+    }
+
+    private static ResponseStatusException storageFull() {
+        return new ResponseStatusException(HttpStatus.INSUFFICIENT_STORAGE,
+                "Превышен лимит хранилища фотографий");
+    }
+
+    private static final class BudgetOutputStream extends FilterOutputStream {
+        private long remaining;
+
+        BudgetOutputStream(OutputStream output, long remaining) {
+            super(output);
+            this.remaining = remaining;
+        }
+
+        @Override
+        public void write(int value) throws IOException {
+            if (remaining == 0) throw storageFull();
+            out.write(value);
+            remaining--;
+        }
+
+        @Override
+        public void write(byte[] bytes, int offset, int length) throws IOException {
+            if (length > remaining) throw storageFull();
+            out.write(bytes, offset, length);
+            remaining -= length;
+        }
     }
 
     private BufferedImage readPhoto(MultipartFile image) {

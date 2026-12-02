@@ -55,13 +55,13 @@ public class AuthService {
     @Transactional
     public void register(RegisterRequest request) {
         String email = EmailAddress.normalize(request.email());
-        if (userRepository.existsByEmail(email)) {
-            throw duplicateEmail(null);
-        }
-
         if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Пароль должен занимать не больше 72 байт в UTF-8");
+        }
+
+        if (userRepository.existsByEmail(email)) {
+            return;
         }
 
         String passwordHash = passwordEncoder.encode(request.password());
@@ -79,7 +79,7 @@ public class AuthService {
         } catch (DataIntegrityViolationException ex) {
             if (ex.getCause() instanceof ConstraintViolationException violation
                     && "users_email_uq".equals(violation.getConstraintName())) {
-                throw duplicateEmail(ex);
+                throw new DuplicateRegistrationException(ex);
             }
             throw ex;
         }
@@ -87,9 +87,10 @@ public class AuthService {
         sendVerificationEmail(email, token);
     }
 
-    private static ResponseStatusException duplicateEmail(Throwable cause) {
-        return new ResponseStatusException(
-                HttpStatus.CONFLICT, "Этот email уже зарегистрирован", cause);
+    public static final class DuplicateRegistrationException extends RuntimeException {
+        private DuplicateRegistrationException(Throwable cause) {
+            super(cause);
+        }
     }
 
     private void sendVerificationEmail(String email, String token) {
@@ -164,11 +165,24 @@ public class AuthService {
     }
 
     @Transactional
-    public void verifyEmail(String token) {
-        if (token.isBlank()
-                || userRepository.confirmEmail(hashToken(token), Instant.now()) == 0) {
+    public void verifyEmail(String token, String password) {
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Ссылка недействительна или истекла");
+                    HttpStatus.BAD_REQUEST, "Пароль должен занимать не больше 72 байт в UTF-8");
         }
+        String tokenHash = hashToken(token);
+        if (!userRepository.existsByVerificationTokenHashAndVerificationTokenExpiresAtAfterAndEmailVerifiedFalse(
+                tokenHash, Instant.now())) {
+            throw invalidVerificationLink();
+        }
+        String passwordHash = passwordEncoder.encode(password);
+        if (userRepository.confirmEmail(tokenHash, Instant.now(), passwordHash) == 0) {
+            throw invalidVerificationLink();
+        }
+    }
+
+    private static ResponseStatusException invalidVerificationLink() {
+        return new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "Ссылка недействительна или истекла");
     }
 }

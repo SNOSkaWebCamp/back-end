@@ -3,9 +3,7 @@ package ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.service;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.web.server.ResponseStatusException;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.RegisterRequest;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.User;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.UserRepository;
@@ -30,12 +28,10 @@ class AuthServiceTests {
             new RegisterRequest("Test User", "Test@Example.com", "StrongPass1!", "RENTER");
 
     @Test
-    void duplicateDetectedOnInsertReturnsConflict() {
+    void duplicateDetectedOnInsertAllowsRollbackWithoutSendingEmail() {
         var failure = rejectInsert("users_email_uq");
 
-        var error = assertThrows(ResponseStatusException.class, () -> authService.register(request));
-
-        assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        var error = assertThrows(AuthService.DuplicateRegistrationException.class, () -> authService.register(request));
         assertThat(error).hasCause(failure);
         verifyNoInteractions(emailService);
     }

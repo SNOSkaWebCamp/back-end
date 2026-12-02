@@ -40,10 +40,9 @@ public class AuthController {
     @Operation(summary = "Зарегистрировать пользователя",
             description = "Создаёт учётную запись арендатора или владельца и отправляет письмо со ссылкой на 24 часа.",
             responses = {
-                    @ApiResponse(responseCode = "201", description = "Учётная запись создана, письмо отправлено.",
+                    @ApiResponse(responseCode = "202", description = "Запрос обработан.",
                             content = @Content),
                     @ApiResponse(responseCode = "400", description = "Поля запроса не прошли проверку.", content = @Content),
-                    @ApiResponse(responseCode = "409", description = "Адрес уже зарегистрирован.", content = @Content),
                     @ApiResponse(responseCode = "429", description = "Слишком много попыток регистрации.", content = @Content,
                             headers = @Header(name = HttpHeaders.RETRY_AFTER, description = "Сколько секунд ждать до повтора.",
                                     schema = @Schema(type = "integer"))),
@@ -55,8 +54,12 @@ public class AuthController {
         if (retryAfter > 0) {
             return tooManyRequests(retryAfter);
         }
-        authService.register(request);
-        return ResponseEntity.status(HttpStatus.CREATED).build();
+        try {
+            authService.register(request);
+        } catch (AuthService.DuplicateRegistrationException ignored) {
+            // The concurrent insert was rolled back before returning the same public response.
+        }
+        return ResponseEntity.accepted().build();
     }
 
     @PostMapping("/login")
@@ -100,17 +103,17 @@ public class AuthController {
         return authService.me(jwt.getSubject());
     }
 
-    @GetMapping("/verify-email")
+    @PostMapping("/verify-email")
     @Operation(summary = "Подтвердить адрес электронной почты",
-            description = "Подтверждает адрес по одноразовому токену из письма. Ссылка действует 24 часа.",
+            description = "Подтверждает адрес по одноразовому токену из письма и устанавливает пароль для входа. Ссылка действует 24 часа.",
             responses = {
                     @ApiResponse(responseCode = "204", description = "Адрес подтверждён.", content = @Content),
                     @ApiResponse(responseCode = "400", description = "Токен отсутствует, недействителен, использован или просрочен.",
                             content = @Content)
             })
     public ResponseEntity<Void> verifyEmail(
-            @Parameter(description = "Одноразовый токен из ссылки в письме.") @RequestParam("token") String token) {
-        authService.verifyEmail(token);
+            @Valid @RequestBody VerifyEmailRequest request) {
+        authService.verifyEmail(request.token(), request.password());
         return ResponseEntity.noContent().build();
     }
     @PostMapping("/resend-verification")
