@@ -238,7 +238,7 @@ public class EquipmentService {
                 .toList();
     }
 
-    private Equipment requireActiveEquipment(UUID id) {
+   Equipment requireActiveEquipment(UUID id) {
         return equipmentRepository.findById(id)
                 .filter(item -> item.getStatus() == EquipmentStatus.ACTIVE)
                 .orElseThrow(() -> new ResponseStatusException(

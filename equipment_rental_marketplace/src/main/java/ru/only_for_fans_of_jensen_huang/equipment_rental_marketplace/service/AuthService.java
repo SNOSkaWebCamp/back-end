@@ -140,6 +140,16 @@ public class AuthService {
     }
 
     public MeResponse me(String subject) {
+        User user = requireUser(subject);
+
+        return new MeResponse(
+                user.getId(),
+                user.getName(),
+                user.getEmail(),
+                user.getRole(),
+                user.isEmailVerified());
+    }
+    User requireUser(String subject) {
         long userId;
         try {
             userId = Long.parseLong(subject);
@@ -148,16 +158,9 @@ public class AuthService {
                     HttpStatus.UNAUTHORIZED, "Некорректный идентификатор в токене");
         }
 
-        User user = userRepository.findById(userId)
+        return userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED, "Пользователь не найден"));
-
-        return new MeResponse(
-                user.getId(),
-                user.getName(),
-                user.getEmail(),
-                user.getRole(),
-                user.isEmailVerified());
     }
 
     @Transactional
