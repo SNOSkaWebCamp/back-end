@@ -2,6 +2,8 @@ package ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository
 
 import jakarta.persistence.LockModeType;
 import java.util.Optional;
+
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -36,4 +38,9 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
             @Param("startDate") LocalDate startDate,
             @Param("endDate") LocalDate endDate
     );
+    @EntityGraph(attributePaths = {"equipment", "equipment.owner"})
+    List<Order> findAllByRenter_IdOrderByCreatedAtDescIdDesc(Long renterId);
+
+    @EntityGraph(attributePaths = {"equipment", "renter"})
+    List<Order> findAllByEquipment_Owner_IdOrderByCreatedAtDescIdDesc(Long ownerId);
 }
