@@ -4,15 +4,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.CreateOrderRequest;
-import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.MyOrderResponse;
-import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.OrderResponse;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.*;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.Equipment;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.Order;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.OrderStatus;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.User;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.OrderRepository;
-import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.MyOrderResponse;
+
 import java.util.List;
 import java.math.BigDecimal;
 import java.time.temporal.ChronoUnit;
@@ -71,36 +69,6 @@ public class OrderService {
                 order.getCreatedAt(),
                 order.getUpdatedAt());
     }
-    @Transactional
-    public void approveOrder(String subject, UUID orderId) {
-        User owner = authService.requireUser(subject);
-        if (!"owner".equals(owner.getRole())) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "Одобрять заявки может только владелец");
-        }
-
-        Order order = orderRepository.findOneById(orderId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Заявка не найдена"));
-
-        if (!owner.getId().equals(order.getEquipment().getOwner().getId())) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "Заявка относится к чужому оборудованию");
-        }
-
-        if (order.getStatus() != OrderStatus.PENDING) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "Одобрить можно только ожидающую заявку");
-        }
-
-        Equipment equipment = equipmentService.requireActiveEquipmentForUpdate(
-                order.getEquipment().getId());
-
-        equipmentService.ensureBookingAvailable(
-                equipment.getId(), order.getStartDate(), order.getEndDate());
-
-        order.setStatus(OrderStatus.AWAITING_DEPOSIT);
-    }
 
     @Transactional(readOnly = true)
     public List<MyOrderResponse> getMyOrders(String subject) {
@@ -132,9 +100,64 @@ public class OrderService {
                             order.getEndDate(),
                             order.getTotalPrice(),
                             order.getStatus(),
-                            order.getCreatedAt());
+                            order.getCreatedAt(),
+                            order.getDisputeReason());
                 })
                 .toList();
+    }
+    @Transactional
+    public void updateOrderStatus(String subject, UUID orderId, UpdateOrderStatusRequest request) {
+        User actor = authService.requireUser(subject);
+        Order order = orderRepository.findOneById(orderId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Заявка не найдена"));
+
+        OrderStatus current = order.getStatus();
+        OrderStatus target = request.status();
+        Equipment equipment = order.getEquipment();
+
+        boolean equipmentOwner = "owner".equals(actor.getRole())
+                && actor.getId().equals(equipment.getOwner().getId());
+        boolean renterOpeningDispute = "renter".equals(actor.getRole())
+                && actor.getId().equals(order.getRenter().getId())
+                && target == OrderStatus.DISPUTED;
+
+        if (!equipmentOwner && !renterOpeningDispute) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Нет права изменить статус этой заявки");
+        }
+
+        boolean allowed = switch (current) {
+            case PENDING ->
+                    target == OrderStatus.AWAITING_DEPOSIT || target == OrderStatus.REJECTED;
+            case AWAITING_DEPOSIT ->
+                    target == OrderStatus.IN_RENT || target == OrderStatus.CANCELLED;
+            case IN_RENT ->
+                    target == OrderStatus.COMPLETED || target == OrderStatus.DISPUTED;
+            case REJECTED, CANCELLED, COMPLETED, DISPUTED -> false;
+        };
+
+        if (!allowed) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Недопустимый переход из " + current + " в " + target);
+        }
+
+        if (target == OrderStatus.AWAITING_DEPOSIT) {
+            equipmentService.requireActiveEquipmentForUpdate(equipment.getId());
+            equipmentService.ensureBookingAvailable(
+                    equipment.getId(), order.getStartDate(), order.getEndDate());
+        }
+
+        if (target == OrderStatus.DISPUTED) {
+            String reason = request.reason();
+            if (reason == null || reason.isBlank()) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Укажите причину спора");
+            }
+            order.setDisputeReason(reason.strip());
+        }
+
+        order.setStatus(target);
     }
 
 }

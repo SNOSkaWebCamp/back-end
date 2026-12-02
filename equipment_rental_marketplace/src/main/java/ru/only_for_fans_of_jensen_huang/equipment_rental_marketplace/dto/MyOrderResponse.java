@@ -15,7 +15,8 @@ public record MyOrderResponse(
         LocalDate endDate,
         BigDecimal totalPrice,
         OrderStatus status,
-        Instant createdAt
+        Instant createdAt,
+        String reason
 ) {
     public record EquipmentSummary(UUID id, String title, String imageUrl) {
     }
