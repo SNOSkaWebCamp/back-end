@@ -2,6 +2,7 @@ package ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.controller
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.CreateEquipmentRequest;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.EquipmentDetailsResponse;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.EquipmentResponse;
@@ -10,6 +11,8 @@ import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.Equi
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.service.EquipmentService;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.UUID;
 
@@ -26,15 +29,21 @@ public class EquipmentController {
     public EquipmentResponse createEquipment(@RequestBody CreateEquipmentRequest request) {
         return equipmentService.createEquipment(request);
     }
+
     @GetMapping
     public List<EquipmentResponse> getEquipmentCatalog(
             @RequestParam(name = "search", required = false) String search,
             @RequestParam(name = "category", required = false) EquipmentCategory category,
             @RequestParam(name = "minPrice", required = false) BigDecimal minPrice,
-            @RequestParam(name = "maxPrice", required = false) BigDecimal maxPrice
+            @RequestParam(name = "maxPrice", required = false) BigDecimal maxPrice,
+            @RequestParam(name = "startDate", required = false) String startDate,
+            @RequestParam(name = "endDate", required = false) String endDate
     ) {
-        return equipmentService.getAllEquipment(search, category, minPrice, maxPrice);
+        return equipmentService.getAllEquipment(
+                search, category, minPrice, maxPrice,
+                parseCatalogDate(startDate), parseCatalogDate(endDate));
     }
+
     @GetMapping("/my")
     public List<EquipmentResponse> getMyEquipment() {
         return equipmentService.getMyEquipment();
@@ -47,5 +56,18 @@ public class EquipmentController {
     @GetMapping("/{id}/availability")
     public List<UnavailableDateRange> getAvailability(@PathVariable("id") UUID id) {
         return equipmentService.getUnavailableDates(id);
+    }
+
+    private static LocalDate parseCatalogDate(String value) {
+        if (value == null) {
+            return null;
+        }
+
+        try {
+            return LocalDate.parse(value);
+        } catch (DateTimeParseException ex) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Укажите дату в формате YYYY-MM-DD");
+        }
     }
 }

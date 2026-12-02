@@ -5,7 +5,9 @@ import java.time.LocalDate;
 public record UnavailableDateRange(LocalDate startDate, LocalDate endDate) {
 
     public boolean overlaps(LocalDate requestedStart, LocalDate requestedEnd) {
-        return !startDate.isAfter(requestedEnd)
-                && !endDate.isBefore(requestedStart);
+        return startDate.isBefore(endDate)
+                && requestedStart.isBefore(requestedEnd)
+                && startDate.isBefore(requestedEnd)
+                && endDate.isAfter(requestedStart);
     }
 }

@@ -1,9 +1,12 @@
 package ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.Order;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.OrderStatus;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -12,5 +15,21 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
 
     List<Order> findAllByEquipment_IdAndStatusInOrderByStartDateAscEndDateAsc(
             UUID equipmentId, Collection<OrderStatus> statuses
+    );
+
+    @Query("""
+        select distinct o.equipment.id
+        from Order o
+        where o.equipment.id in :equipmentIds
+          and o.status in :statuses
+          and o.startDate < o.endDate
+          and o.startDate < :endDate
+          and o.endDate > :startDate
+        """)
+    List<UUID> findBusyEquipmentIds(
+            @Param("equipmentIds") Collection<UUID> equipmentIds,
+            @Param("statuses") Collection<OrderStatus> statuses,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate
     );
 }

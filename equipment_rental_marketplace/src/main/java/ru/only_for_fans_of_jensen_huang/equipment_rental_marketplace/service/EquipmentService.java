@@ -19,6 +19,7 @@ import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -85,7 +86,8 @@ public class EquipmentService {
     @Transactional(readOnly = true)
     public List<EquipmentResponse> getAllEquipment(
             String search, EquipmentCategory category,
-            BigDecimal minPrice, BigDecimal maxPrice
+            BigDecimal minPrice, BigDecimal maxPrice,
+            LocalDate startDate, LocalDate endDate
     ) {
         if ((minPrice != null && minPrice.signum() < 0)
                 || (maxPrice != null && maxPrice.signum() < 0)
@@ -95,15 +97,53 @@ public class EquipmentService {
                     HttpStatus.BAD_REQUEST, "Некорректный диапазон цены");
         }
 
-        return equipmentRepository.findCatalog(
-                        EquipmentStatus.ACTIVE,
-                        search == null ? "" : search.strip(),
-                        category == null ? null : category.name(),
-                        minPrice,
-                        maxPrice)
-                .stream()
+        if (startDate != null || endDate != null) {
+            validateRentalDates(startDate, endDate);
+        }
+
+        List<Equipment> equipment = equipmentRepository.findCatalog(
+                EquipmentStatus.ACTIVE,
+                search == null ? "" : search.strip(),
+                category == null ? null : category.name(),
+                minPrice, maxPrice);
+
+        Set<UUID> busyIds = Set.of();
+        if (startDate != null && !equipment.isEmpty()) {
+            List<UUID> equipmentIds = equipment.stream()
+                    .map(Equipment::getId)
+                    .toList();
+            busyIds = Set.copyOf(orderRepository.findBusyEquipmentIds(
+                    equipmentIds, BLOCKING_ORDER_STATUSES, startDate, endDate));
+        }
+
+        Set<UUID> excludedIds = busyIds;
+        return equipment.stream()
+                .filter(item -> !excludedIds.contains(item.getId()))
                 .map(EquipmentService::toResponse)
                 .toList();
+    }
+
+    private static void validateRentalDates(LocalDate startDate, LocalDate endDate) {
+        if (startDate == null || endDate == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Передайте обе даты аренды");
+        }
+
+        if (!startDate.isBefore(endDate)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Дата возврата должна быть позже даты начала");
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public void ensureBookingAvailable(UUID equipmentId, LocalDate startDate, LocalDate endDate) {
+        validateRentalDates(startDate, endDate);
+
+        if (!orderRepository.findBusyEquipmentIds(
+                List.of(equipmentId), BLOCKING_ORDER_STATUSES, startDate, endDate).isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Оборудование занято в выбранный период");
+        }
     }
 
     private User currentOwner() {
