@@ -1,5 +1,6 @@
 package ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.config;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -15,7 +16,7 @@ public class EquipmentPhotoConfig implements WebMvcConfigurer {
     }
 
     @Override
-    public void addResourceHandlers(ResourceHandlerRegistry registry) {
+    public void addResourceHandlers(@NonNull ResourceHandlerRegistry registry) {
         String location = photoStorage.directory().toUri().toString();
         if (!location.endsWith("/")) {
             location += "/";

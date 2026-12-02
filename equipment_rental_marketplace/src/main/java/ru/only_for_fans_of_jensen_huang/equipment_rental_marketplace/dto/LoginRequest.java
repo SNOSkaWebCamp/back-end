@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+@SuppressWarnings("unused") // Jackson invokes the record constructor for request bodies.
 public record LoginRequest(
 
         @Schema(description = "Адрес электронной почты, указанный при регистрации.", example = "anna@example.com")

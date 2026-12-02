@@ -39,7 +39,7 @@ public class OrderController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void updateOrderStatus(
             @AuthenticationPrincipal Jwt jwt,
-            @PathVariable("id") UUID id,
+            @PathVariable UUID id,
             @Valid @RequestBody UpdateOrderStatusRequest request
     ) {
         orderService.updateOrderStatus(jwt.getSubject(), id, request);

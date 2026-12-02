@@ -11,6 +11,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailSendException;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -19,6 +21,7 @@ import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.service.Ver
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -55,6 +58,9 @@ class EquipmentRentalMarketplaceApplicationTests {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    JavaMailSender mailSender;
+
     @MockitoBean
     VerificationEmailService verificationEmailService;
 
@@ -63,6 +69,18 @@ class EquipmentRentalMarketplaceApplicationTests {
     @BeforeEach
     void assignSeparateClientIp() {
         clientIp = "192.0.2." + CLIENTS.incrementAndGet();
+    }
+
+    @Test
+    void smtpSettingsBindToDottedMailPropertyKeys() {
+        assertThat(mailSender).isInstanceOfSatisfying(JavaMailSenderImpl.class, sender ->
+                assertThat(sender.getJavaMailProperties())
+                        .containsEntry("mail.smtp.auth", "true")
+                        .containsEntry("mail.smtp.starttls.enable", "true")
+                        .containsEntry("mail.smtp.starttls.required", "true")
+                        .containsEntry("mail.smtp.connectiontimeout", "5000")
+                        .containsEntry("mail.smtp.timeout", "5000")
+                        .containsEntry("mail.smtp.writetimeout", "5000"));
     }
 
     @Test

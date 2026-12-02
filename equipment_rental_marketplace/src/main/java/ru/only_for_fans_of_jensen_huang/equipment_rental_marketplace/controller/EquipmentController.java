@@ -59,13 +59,13 @@ public class EquipmentController {
         return equipmentService.getMyEquipment();
     }
     @GetMapping("/{id}")
-    public EquipmentDetailsResponse getEquipmentById(@PathVariable("id") UUID id) {
+    public EquipmentDetailsResponse getEquipmentById(@PathVariable UUID id) {
         return equipmentService.getById(id);
     }
 
     @PutMapping(path = "/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public EquipmentResponse updateEquipment(
-            @PathVariable("id") UUID id,
+            @PathVariable UUID id,
             @RequestParam("title") String title,
             @RequestParam("description") String description,
             @RequestParam("pricePerDay") BigDecimal pricePerDay,
@@ -78,12 +78,12 @@ public class EquipmentController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteEquipment(@PathVariable("id") UUID id) {
+    public void deleteEquipment(@PathVariable UUID id) {
         equipmentService.deleteEquipment(id);
     }
 
     @GetMapping("/{id}/availability")
-    public List<UnavailableDateRange> getAvailability(@PathVariable("id") UUID id) {
+    public List<UnavailableDateRange> getAvailability(@PathVariable UUID id) {
         return equipmentService.getUnavailableDates(id);
     }
 

@@ -20,6 +20,7 @@ import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -195,15 +196,7 @@ public class EquipmentService {
                     HttpStatus.UNAUTHORIZED, "Требуется авторизация");
         }
 
-        long userId;
-        try {
-            userId = Long.parseLong(jwt.getToken().getSubject());
-        } catch (NumberFormatException ex) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED, "Некорректный идентификатор пользователя");
-        }
-
-        User user = userRepository.findById(userId)
+        User user = userRepository.findById(parseUserId(jwt))
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED, "Пользователь не найден"));
 
@@ -213,6 +206,15 @@ public class EquipmentService {
         }
 
         return user;
+    }
+
+    private static long parseUserId(JwtAuthenticationToken jwt) {
+        try {
+            return Long.parseLong(Objects.toString(jwt.getToken().getSubject(), ""));
+        } catch (NumberFormatException ex) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED, "Некорректный идентификатор пользователя");
+        }
     }
 
     private static EquipmentResponse toResponse(Equipment equipment) {

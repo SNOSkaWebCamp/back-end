@@ -8,6 +8,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
@@ -41,12 +42,12 @@ public class SecurityConfig {
             HttpSecurity http,
             UrlBasedCorsConfigurationSource corsSource,
             @Value("${app.swagger.public-enabled:false}") boolean swaggerPublicEnabled
-    ) throws Exception {
+    ) {
         return http
                 .cors(cors -> cors.configurationSource(corsSource))
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .csrf(csrf -> csrf.disable())
+                .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> {
                     if (swaggerPublicEnabled) {
                         auth.requestMatchers(HttpMethod.GET,

@@ -1,7 +1,9 @@
 package ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.service;
 
 import jakarta.validation.Validation;
+import jakarta.validation.ValidatorFactory;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
@@ -21,12 +23,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
 class EquipmentMutationTests {
+    @AutoClose
+    private static final ValidatorFactory VALIDATORS = Validation.buildDefaultValidatorFactory();
+
     private final EquipmentRepository equipmentRepository = mock(EquipmentRepository.class);
     private final UserRepository userRepository = mock(UserRepository.class);
     private final EquipmentPhotoStorage photos = mock(EquipmentPhotoStorage.class);
     private final OrderRepository orders = mock(OrderRepository.class);
     private final EquipmentService service = new EquipmentService(equipmentRepository, userRepository,
-            Validation.buildDefaultValidatorFactory().getValidator(), photos, orders);
+            VALIDATORS.getValidator(), photos, orders);
     private final UUID id = UUID.randomUUID();
     private final User owner = mock(User.class);
     private final Equipment equipment = new Equipment(owner, "Old", "Old description",

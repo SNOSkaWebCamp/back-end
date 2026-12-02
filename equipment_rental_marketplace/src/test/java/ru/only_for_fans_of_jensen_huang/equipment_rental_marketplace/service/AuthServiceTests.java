@@ -31,11 +31,12 @@ class AuthServiceTests {
 
     @Test
     void duplicateDetectedOnInsertReturnsConflict() {
-        rejectInsert("users_email_uq");
+        var failure = rejectInsert("users_email_uq");
 
         var error = assertThrows(ResponseStatusException.class, () -> authService.register(request));
 
         assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(error).hasCause(failure);
         verifyNoInteractions(emailService);
     }
 
