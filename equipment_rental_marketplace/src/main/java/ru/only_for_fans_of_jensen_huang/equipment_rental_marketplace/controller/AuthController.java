@@ -128,8 +128,8 @@ public class AuthController {
     }
     @PostMapping("/resend-verification")
     @Operation(summary = "Повторить отправку письма",
-            description = "Для неподтверждённой учётной записи создаёт новый код и заменяет предыдущий. "
-                    + "Для неизвестного или уже подтверждённого адреса также возвращает 202.",
+            description = "В течение активной регистрации заменяет код, сохраняя исходный срок подтверждения. "
+                    + "Для просроченной регистрации, неизвестного или уже подтверждённого адреса также возвращает 202.",
             responses = {
                     @ApiResponse(responseCode = "202", description = "Запрос обработан.", content = @Content),
                     @ApiResponse(responseCode = "400", description = "Некорректный адрес электронной почты.", content = @Content),

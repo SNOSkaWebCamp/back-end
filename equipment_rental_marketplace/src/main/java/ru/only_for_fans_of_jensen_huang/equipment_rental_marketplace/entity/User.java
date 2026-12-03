@@ -49,9 +49,28 @@ public class User {
         this.verificationTokenExpiresAt = expiresAt;
     }
 
+    public void restartRegistration(String name, String passwordHash, String role) {
+        this.name = name;
+        this.passwordHash = passwordHash;
+        this.role = role;
+    }
+
+    public boolean hasActiveRegistration(Instant now) {
+        return !emailVerified && verificationTokenExpiresAt != null && verificationTokenExpiresAt.isAfter(now);
+    }
+
+    public void replaceVerificationCode(String tokenHash) {
+        this.verificationTokenHash = tokenHash;
+    }
+
     public boolean acceptsVerificationCode(String tokenHash, Instant now) {
-        return !emailVerified && tokenHash.equals(verificationTokenHash)
-                && verificationTokenExpiresAt != null && verificationTokenExpiresAt.isAfter(now);
+        return hasActiveRegistration(now) && tokenHash.equals(verificationTokenHash);
+    }
+
+    public void confirmEmail() {
+        emailVerified = true;
+        verificationTokenHash = null;
+        verificationTokenExpiresAt = null;
     }
 
     @Getter

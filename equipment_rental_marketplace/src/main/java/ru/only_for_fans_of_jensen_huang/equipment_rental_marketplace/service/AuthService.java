@@ -85,16 +85,18 @@ public class AuthService {
                     HttpStatus.BAD_REQUEST, "Пароль должен занимать не больше 72 байт в UTF-8");
         }
 
-        if (userRepository.existsByEmail(email)) {
+        User user = userRepository.findByEmailForUpdate(email).orElse(null);
+        if (user != null && (user.isEmailVerified() || user.hasActiveRegistration(Instant.now()))) {
             return duplicateRegistrationToken();
         }
 
         String passwordHash = passwordEncoder.encode(request.password());
-        User user = new User(
-                request.name(),
-                email,
-                passwordHash,
-                request.role().toLowerCase(Locale.ROOT));
+        String role = request.role().toLowerCase(Locale.ROOT);
+        if (user == null) {
+            user = new User(request.name(), email, passwordHash, role);
+        } else {
+            user.restartRegistration(request.name(), passwordHash, role);
+        }
 
         String code = generateVerificationCode();
         user.setEmailVerificationToken(hashCode(email, code), Instant.now().plus(CODE_LIFETIME));
@@ -134,19 +136,15 @@ public class AuthService {
     @Transactional
     public void resendVerification(String email, String verificationToken) {
         String normalizedEmail = EmailAddress.normalize(email);
-        if (userRepository.findByEmail(normalizedEmail)
-                .filter(user -> matchesVerificationToken(user, verificationToken)).isEmpty()) {
+        User user = userRepository.findByEmailForUpdate(normalizedEmail)
+                .filter(candidate -> matchesVerificationToken(candidate, verificationToken))
+                .orElse(null);
+        if (user == null || !user.hasActiveRegistration(Instant.now())) {
             return;
         }
         String code = generateVerificationCode();
-        Instant expiresAt = Instant.now().plus(CODE_LIFETIME);
-
-        int updated = userRepository.replaceVerificationToken(
-                normalizedEmail, hashCode(normalizedEmail, code), expiresAt);
-
-        if (updated == 1) {
-            sendVerificationEmail(normalizedEmail, code);
-        }
+        user.replaceVerificationCode(hashCode(normalizedEmail, code));
+        sendVerificationEmail(normalizedEmail, code);
     }
 
 
@@ -193,16 +191,14 @@ public class AuthService {
     @Transactional
     public String verifyEmail(String email, String code, String verificationToken) {
         String normalizedEmail = EmailAddress.normalize(email);
-        User user = userRepository.findByEmail(normalizedEmail)
+        User user = userRepository.findByEmailForUpdate(normalizedEmail)
                 .filter(candidate -> matchesVerificationToken(candidate, verificationToken))
                 .orElseThrow(AuthService::invalidVerificationCode);
         String tokenHash = hashCode(normalizedEmail, code);
         if (!user.acceptsVerificationCode(tokenHash, Instant.now())) {
             throw invalidVerificationCode();
         }
-        if (userRepository.confirmEmail(user.getId(), tokenHash, Instant.now()) == 0) {
-            throw invalidVerificationCode();
-        }
+        user.confirmEmail();
         return jwtService.issueToken(user.getId().toString());
     }
 

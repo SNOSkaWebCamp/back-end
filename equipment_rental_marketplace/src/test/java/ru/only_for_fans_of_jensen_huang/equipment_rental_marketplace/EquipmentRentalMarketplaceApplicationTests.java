@@ -20,6 +20,7 @@ import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.service.Jwt
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.service.VerificationEmailService;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -28,6 +29,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.http.HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS;
@@ -219,6 +221,43 @@ class EquipmentRentalMarketplaceApplicationTests {
     }
 
     @Test
+    void expiredRegistrationCanBeRestartedAndVerifiedWithNewCredentials() throws Exception {
+        String email = "auth-restart@example.com";
+        String previousSession = verificationToken(register(email, "OWNER").andExpect(status().isAccepted()));
+        jdbc.update("UPDATE users SET verification_token_expires_at = now() - interval '1 hour' WHERE email = ?",
+                email);
+
+        resend(email, previousSession).andExpect(status().isAccepted());
+        verify(verificationEmailService).sendVerificationEmail(eq(email), anyString());
+
+        String newPassword = "FreshPass2!";
+        String session = verificationToken(register(email, "RENTER", newPassword).andExpect(status().isAccepted()));
+        var codes = ArgumentCaptor.forClass(String.class);
+        verify(verificationEmailService, times(2)).sendVerificationEmail(eq(email), codes.capture());
+
+        assertThat(session).isNotEqualTo(previousSession);
+        confirm(email, codes.getValue(), session).andExpect(status().isOk());
+        login(email, newPassword).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("SELECT role::text FROM users WHERE email = ?", String.class, email))
+                .isEqualTo("renter");
+    }
+
+    @Test
+    void resendingDuringRegistrationPreservesItsDeadline() throws Exception {
+        String email = "auth-resend-deadline@example.com";
+        String session = verificationToken(register(email, "RENTER").andExpect(status().isAccepted()));
+        String deadlineQuery = "SELECT verification_token_expires_at FROM users WHERE email = ?";
+        OffsetDateTime deadline = jdbc.queryForObject(deadlineQuery, OffsetDateTime.class, email);
+
+        resend(email, session).andExpect(status().isAccepted());
+
+        assertThat(jdbc.queryForObject(deadlineQuery, OffsetDateTime.class, email)).isEqualTo(deadline);
+        var codes = ArgumentCaptor.forClass(String.class);
+        verify(verificationEmailService, times(2)).sendVerificationEmail(eq(email), codes.capture());
+        confirm(email, codes.getValue(), session).andExpect(status().isOk());
+    }
+
+    @Test
     void failedRegistrationCanBeRetried() throws Exception {
         String email = "auth-mail-retry@example.com";
         doThrow(new MailSendException("SMTP unavailable")).doNothing()
@@ -236,12 +275,7 @@ class EquipmentRentalMarketplaceApplicationTests {
         doThrow(new MailSendException("SMTP unavailable"))
                 .when(verificationEmailService).sendVerificationEmail(eq(email), anyString());
 
-        mvc.perform(post("/api/auth/resend-verification")
-                        .contentType(APPLICATION_JSON)
-                        .content("""
-                                {"email":"Auth-Resend@Example.com","verificationToken":"%s"}
-                                """.formatted(verificationToken)))
-                .andExpect(status().isServiceUnavailable());
+        resend("Auth-Resend@Example.com", verificationToken).andExpect(status().isServiceUnavailable());
         confirm(email, originalCode, verificationToken).andExpect(status().isOk());
     }
 
@@ -299,6 +333,10 @@ class EquipmentRentalMarketplaceApplicationTests {
     }
 
     private ResultActions register(String email, String role) throws Exception {
+        return register(email, role, PASSWORD);
+    }
+
+    private ResultActions register(String email, String role, String password) throws Exception {
         return mvc.perform(post("/api/auth/register")
                 .with(request -> {
                     request.setRemoteAddr(clientIp);
@@ -307,7 +345,15 @@ class EquipmentRentalMarketplaceApplicationTests {
                 .contentType(APPLICATION_JSON)
                 .content("""
                         {"name":"Test User","email":"%s","password":"%s","role":"%s"}
-                        """.formatted(email, PASSWORD, role)));
+                        """.formatted(email, password, role)));
+    }
+
+    private ResultActions resend(String email, String verificationToken) throws Exception {
+        return mvc.perform(post("/api/auth/resend-verification")
+                .contentType(APPLICATION_JSON)
+                .content("""
+                        {"email":"%s","verificationToken":"%s"}
+                        """.formatted(email, verificationToken)));
     }
 
     private ResultActions login(String email, String password) throws Exception {
