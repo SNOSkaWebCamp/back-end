@@ -16,23 +16,33 @@ import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.service.JwtService;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.service.VerificationEmailService;
 
+import java.time.LocalDate;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.http.HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS;
+import static org.springframework.http.HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN;
+import static org.springframework.http.HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS;
+import static org.springframework.http.HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
+import static org.springframework.http.HttpHeaders.ORIGIN;
 import static org.springframework.http.HttpHeaders.RETRY_AFTER;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -45,7 +55,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.mail.host=localhost",
         "spring.mail.username=test",
         "spring.mail.password=test",
-        "app.mail.from=no-reply@example.com"
+        "app.mail.from=no-reply@example.com",
+        "app.cors.frontend-origin=https://equipment.example"
 })
 class EquipmentRentalMarketplaceApplicationTests {
 
@@ -59,6 +70,9 @@ class EquipmentRentalMarketplaceApplicationTests {
     JdbcTemplate jdbc;
 
     @Autowired
+    JwtService jwtService;
+
+    @Autowired
     JavaMailSender mailSender;
 
     @MockitoBean
@@ -69,6 +83,61 @@ class EquipmentRentalMarketplaceApplicationTests {
     @BeforeEach
     void assignSeparateClientIp() {
         clientIp = "192.0.2." + CLIENTS.incrementAndGet();
+    }
+
+    @Test
+    void allowsStatusUpdatesFromConfiguredFrontend() throws Exception {
+        mvc.perform(options("/api/orders/{id}/status", UUID.randomUUID())
+                        .header(ORIGIN, "https://equipment.example")
+                        .header(ACCESS_CONTROL_REQUEST_METHOD, "PATCH")
+                        .header(ACCESS_CONTROL_REQUEST_HEADERS, "authorization,content-type"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(ACCESS_CONTROL_ALLOW_ORIGIN, "https://equipment.example"))
+                .andExpect(header().string(ACCESS_CONTROL_ALLOW_METHODS, containsString("PATCH")));
+    }
+
+    @Test
+    void ownerCanApproveOrderFromConfiguredFrontend() throws Exception {
+        Long owner = jdbc.queryForObject("""
+                INSERT INTO users (name, email, password_hash, role, is_email_verified)
+                VALUES ('Owner', 'approve-owner@example.com', 'unused', 'owner', true)
+                RETURNING id
+                """, Long.class);
+        Long renter = jdbc.queryForObject("""
+                INSERT INTO users (name, email, password_hash, role, is_email_verified)
+                VALUES ('Renter', 'approve-renter@example.com', 'unused', 'renter', true)
+                RETURNING id
+                """, Long.class);
+        UUID equipmentId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO equipment (id, user_id, title, description, price_per_day,
+                                       category, image_url, status, created_at)
+                VALUES (?, ?, 'Projector', 'Example', 100, 'STAGE_PROJECTION', '', 'ACTIVE', now())
+                """, equipmentId, owner);
+
+        LocalDate start = LocalDate.now().plusDays(1);
+        String order = mvc.perform(post("/api/orders")
+                        .header(AUTHORIZATION, "Bearer " + jwtService.issueToken(renter.toString()))
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"equipmentId":"%s","startDate":"%s","endDate":"%s"}
+                                """.formatted(equipmentId, start, start.plusDays(2))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String orderId = JsonPath.read(order, "$.id");
+        String ownerToken = jwtService.issueToken(owner.toString());
+
+        mvc.perform(patch("/api/orders/{id}/status", orderId)
+                        .header(ORIGIN, "https://equipment.example")
+                        .header(AUTHORIZATION, "Bearer " + ownerToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"status":"AWAITING_DEPOSIT"}
+                                """))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/orders/my").header(AUTHORIZATION, "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("AWAITING_DEPOSIT"));
     }
 
     @Test

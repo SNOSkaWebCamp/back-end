@@ -12,6 +12,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.server.ResponseStatusException;
+import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.CreateEquipmentRequest;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto.UpdateEquipmentRequest;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.entity.*;
 import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.repository.*;
@@ -67,6 +68,29 @@ class EquipmentMutationTests {
         assertThat(equipment.getCategory()).isEqualTo("LIGHTING");
         assertThat(response.imageUrl()).isEqualTo("/old.jpg");
         verifyNoInteractions(photos);
+    }
+
+    @Test void creationAndUpdateEnforceMaximumDailyPrice() {
+        authenticate("owner");
+        var image = new MockMultipartFile("image", "equipment.jpg", "image/jpeg", new byte[]{1});
+        var aboveLimit = new BigDecimal("1000000000.01");
+        expectStatus(HttpStatus.BAD_REQUEST, () -> service.createEquipment(
+                new CreateEquipmentRequest("Title", "Description", aboveLimit, "OTHER", image, List.of())));
+        expectStatus(HttpStatus.BAD_REQUEST, () -> service.updateEquipment(id,
+                new UpdateEquipmentRequest("Title", "Description", aboveLimit, "OTHER", image, List.of())));
+        assertThat(equipment.getPricePerDay()).isEqualByComparingTo(BigDecimal.ONE);
+        verifyNoInteractions(photos);
+        verify(equipmentRepository, never()).save(any());
+
+        var limit = new BigDecimal("1000000000");
+        when(photos.save(image)).thenReturn("/new.jpg");
+        when(equipmentRepository.save(any(Equipment.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        assertThat(service.createEquipment(
+                new CreateEquipmentRequest("Title", "Description", limit, "OTHER", image, List.of())).pricePerDay())
+                .isEqualByComparingTo(limit);
+        assertThat(service.updateEquipment(id,
+                new UpdateEquipmentRequest("Title", "Description", limit, "OTHER", null, List.of())).pricePerDay())
+                .isEqualByComparingTo(limit);
     }
 
     @Test void replacesPhotoWhenSupplied() {

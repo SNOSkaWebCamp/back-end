@@ -1,5 +1,6 @@
 package ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.dto;
 
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -12,7 +13,7 @@ import java.util.List;
 public record UpdateEquipmentRequest(
         @NotBlank @Size(max = 255) String title,
         @NotBlank @Size(max = 255) String description,
-        @NotNull @Positive BigDecimal pricePerDay,
+        @NotNull @Positive @DecimalMax(value = "1000000000", message = "Цена за сутки не должна превышать 1 000 000 000 ₽") BigDecimal pricePerDay,
         @NotBlank @Size(max = 255) String category,
         MultipartFile image,
         List<MultipartFile> additionalPhotos

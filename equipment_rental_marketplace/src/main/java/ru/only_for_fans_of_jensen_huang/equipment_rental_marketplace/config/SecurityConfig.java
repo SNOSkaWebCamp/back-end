@@ -25,7 +25,7 @@ public class SecurityConfig {
     ) {
         var config = new CorsConfiguration();
         config.setAllowedOrigins(List.of(frontendOrigin));
-        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE"));
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE"));
         config.setAllowedHeaders(List.of(
                 HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE));
         config.setExposedHeaders(List.of(HttpHeaders.RETRY_AFTER));
