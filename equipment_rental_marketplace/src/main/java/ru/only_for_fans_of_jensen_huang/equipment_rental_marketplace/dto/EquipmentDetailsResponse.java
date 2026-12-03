@@ -12,7 +12,9 @@ public record EquipmentDetailsResponse(
         String category,
         String imageUrl,
         List<String> additionalPhotoUrls,
-        PublicOwner owner
+        PublicOwner owner,
+        Double ratingAverage,
+        long ratingCount
 ) {
     public record PublicOwner(Long id, String name) {}
 }

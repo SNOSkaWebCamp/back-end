@@ -5,6 +5,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.BatchSize;
+import org.hibernate.annotations.Formula;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -17,8 +18,13 @@ import java.util.UUID;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Getter
 public class Equipment {
-    @Id
+    @Formula("(select avg(r.score) from equipment_ratings r where r.equipment_id = id)")
+    private Double ratingAverage;
 
+    @Formula("(select count(*) from equipment_ratings r where r.equipment_id = id)")
+    private long ratingCount;
+
+    @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 

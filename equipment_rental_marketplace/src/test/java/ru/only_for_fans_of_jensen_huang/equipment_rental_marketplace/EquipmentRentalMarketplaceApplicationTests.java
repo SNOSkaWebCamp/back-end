@@ -86,12 +86,14 @@ class EquipmentRentalMarketplaceApplicationTests {
     @Test
     void confirmedUserCanLogInAndReadProfile() throws Exception {
         String email = "auth-flow@example.com";
-        register("Auth-Flow@Example.com", "RENTER").andExpect(status().isAccepted());
+        String verificationToken = verificationToken(register("Auth-Flow@Example.com", "RENTER")
+                .andExpect(status().isAccepted()));
         String code = sentCode(email);
         assertThat(code).matches("[0-9]{8}");
 
         login(email, "WrongPass1!").andExpect(status().isUnauthorized());
-        login(email, PASSWORD).andExpect(status().isForbidden());
+        assertThat(verificationToken(login(email, PASSWORD).andExpect(status().isForbidden())))
+                .isEqualTo(verificationToken);
         mvc.perform(get("/api/auth/verify-email").param("code", code))
                 .andExpect(status().isUnauthorized());
         mvc.perform(post("/api/auth/verify-email").contentType(APPLICATION_JSON)
@@ -99,16 +101,14 @@ class EquipmentRentalMarketplaceApplicationTests {
                                 {"code":"%s"}
                                 """.formatted(code)))
                 .andExpect(status().isBadRequest());
-        String chosenPassword = "ChosenPass2!";
-        confirm("other-address@example.com", code, chosenPassword).andExpect(status().isBadRequest());
-        String response = confirm("AUTH-FLOW@example.com", code, chosenPassword)
+        confirm("other-address@example.com", code, verificationToken).andExpect(status().isBadRequest());
+        String response = confirm("AUTH-FLOW@example.com", code, verificationToken)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").isString())
                 .andReturn().getResponse().getContentAsString();
         String accessToken = JsonPath.read(response, "$.accessToken");
-        confirm(email, code, chosenPassword).andExpect(status().isBadRequest());
-        login(email, PASSWORD).andExpect(status().isUnauthorized());
-        login(email, chosenPassword).andExpect(status().isOk());
+        confirm(email, code, verificationToken).andExpect(status().isBadRequest());
+        login(email, PASSWORD).andExpect(status().isOk());
 
         mvc.perform(get("/api/auth/me"))
                 .andExpect(status().isUnauthorized());
@@ -122,10 +122,11 @@ class EquipmentRentalMarketplaceApplicationTests {
     @Test
     void duplicateEmailWithDifferentCaseReturnsSameResponse() throws Exception {
         String email = "auth-duplicate@example.com";
-        var first = register(email, "OWNER").andExpect(status().isAccepted()).andReturn().getResponse();
-        var duplicate = register("Auth-Duplicate@Example.com", "RENTER")
-                .andExpect(status().isAccepted()).andReturn().getResponse();
-        assertThat(duplicate.getContentAsString()).isEqualTo(first.getContentAsString());
+        String first = verificationToken(register(email, "OWNER").andExpect(status().isAccepted()));
+        String duplicate = verificationToken(register("Auth-Duplicate@Example.com", "RENTER")
+                .andExpect(status().isAccepted()));
+        assertThat(duplicate).matches("[0-9a-f]{64}").isNotEqualTo(first);
+        confirm(email, sentCode(email), duplicate).andExpect(status().isBadRequest());
         assertThat(jdbc.queryForObject("SELECT role::text FROM users WHERE email = ?", String.class, email))
                 .isEqualTo("owner");
         verify(verificationEmailService).sendVerificationEmail(eq(email), anyString());
@@ -140,11 +141,11 @@ class EquipmentRentalMarketplaceApplicationTests {
     @Test
     void expiredConfirmationIsRejected() throws Exception {
         String email = "auth-expired@example.com";
-        register(email, "RENTER").andExpect(status().isAccepted());
+        String verificationToken = verificationToken(register(email, "RENTER").andExpect(status().isAccepted()));
         jdbc.update("UPDATE users SET verification_token_expires_at = now() - interval '1 hour' WHERE email = ?",
                 email);
 
-        confirm(email, sentCode(email), PASSWORD).andExpect(status().isBadRequest());
+        confirm(email, sentCode(email), verificationToken).andExpect(status().isBadRequest());
         login(email, PASSWORD).andExpect(status().isForbidden());
     }
 
@@ -161,7 +162,7 @@ class EquipmentRentalMarketplaceApplicationTests {
     @Test
     void failedResendPreservesPreviousConfirmationCode() throws Exception {
         String email = "auth-resend@example.com";
-        register(email, "RENTER").andExpect(status().isAccepted());
+        String verificationToken = verificationToken(register(email, "RENTER").andExpect(status().isAccepted()));
         String originalCode = sentCode(email);
         doThrow(new MailSendException("SMTP unavailable"))
                 .when(verificationEmailService).sendVerificationEmail(eq(email), anyString());
@@ -169,10 +170,10 @@ class EquipmentRentalMarketplaceApplicationTests {
         mvc.perform(post("/api/auth/resend-verification")
                         .contentType(APPLICATION_JSON)
                         .content("""
-                                {"email":"Auth-Resend@Example.com"}
-                                """))
+                                {"email":"Auth-Resend@Example.com","verificationToken":"%s"}
+                                """.formatted(verificationToken)))
                 .andExpect(status().isServiceUnavailable());
-        confirm(email, originalCode, PASSWORD).andExpect(status().isOk());
+        confirm(email, originalCode, verificationToken).andExpect(status().isOk());
     }
 
     @Test
@@ -191,8 +192,8 @@ class EquipmentRentalMarketplaceApplicationTests {
     @Test
     void ownerCanUpdateAndDeactivateEquipment() throws Exception {
         String email = "equipment-owner@example.com";
-        register(email, "OWNER").andExpect(status().isAccepted());
-        String response = confirm(email, sentCode(email), PASSWORD).andExpect(status().isOk())
+        String verificationToken = verificationToken(register(email, "OWNER").andExpect(status().isAccepted()));
+        String response = confirm(email, sentCode(email), verificationToken).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         String accessToken = JsonPath.read(response, "$.accessToken");
 
@@ -248,7 +249,11 @@ class EquipmentRentalMarketplaceApplicationTests {
                         """.formatted(email, password)));
     }
 
-    private ResultActions confirm(String email, String code, String password) throws Exception {
+    private String verificationToken(ResultActions result) throws Exception {
+        return JsonPath.read(result.andReturn().getResponse().getContentAsString(), "$.verificationToken");
+    }
+
+    private ResultActions confirm(String email, String code, String verificationToken) throws Exception {
         return mvc.perform(post("/api/auth/verify-email")
                 .with(request -> {
                     request.setRemoteAddr(clientIp);
@@ -256,8 +261,8 @@ class EquipmentRentalMarketplaceApplicationTests {
                 })
                 .contentType(APPLICATION_JSON)
                 .content("""
-                        {"email":"%s","code":"%s","password":"%s"}
-                        """.formatted(email, code, password)));
+                        {"email":"%s","code":"%s","verificationToken":"%s"}
+                        """.formatted(email, code, verificationToken)));
     }
 
     private String sentCode(String email) {

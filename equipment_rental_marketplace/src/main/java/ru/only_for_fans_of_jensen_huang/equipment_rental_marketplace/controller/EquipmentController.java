@@ -16,6 +16,7 @@ import ru.only_for_fans_of_jensen_huang.equipment_rental_marketplace.service.Equ
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -48,11 +49,21 @@ public class EquipmentController {
             @RequestParam(name = "minPrice", required = false) BigDecimal minPrice,
             @RequestParam(name = "maxPrice", required = false) BigDecimal maxPrice,
             @RequestParam(name = "startDate", required = false) String startDate,
-            @RequestParam(name = "endDate", required = false) String endDate
+            @RequestParam(name = "endDate", required = false) String endDate,
+            @RequestParam(name = "sort", defaultValue = "newest") String sort
     ) {
-        return equipmentService.getAllEquipment(
-                search, category, minPrice, maxPrice,
-                parseCatalogDate(startDate), parseCatalogDate(endDate));
+        Comparator<EquipmentResponse> comparator = switch (sort) {
+            case "oldest" -> Comparator.comparing(EquipmentResponse::createdAt);
+            case "newest" -> Comparator.comparing(EquipmentResponse::createdAt).reversed();
+            case "price_asc" -> Comparator.comparing(EquipmentResponse::pricePerDay);
+            case "price_desc" -> Comparator.comparing(EquipmentResponse::pricePerDay).reversed();
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Недопустимая сортировка");
+        };
+        return equipmentService.getAllEquipment(search, category, minPrice, maxPrice,
+                        parseCatalogDate(startDate), parseCatalogDate(endDate))
+                .stream()
+                .sorted(comparator.thenComparing(EquipmentResponse::id))
+                .toList();
     }
 
     @GetMapping("/my")

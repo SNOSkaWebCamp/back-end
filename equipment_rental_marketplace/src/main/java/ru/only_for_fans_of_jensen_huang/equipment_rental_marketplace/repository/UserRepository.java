@@ -21,7 +21,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query(value = """
             UPDATE users
             SET is_email_verified = true,
-                password_hash = :passwordHash,
                 verification_token = NULL,
                 verification_token_expires_at = NULL
             WHERE id = :userId
@@ -32,8 +31,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     int confirmEmail(
             @Param("userId") Long userId,
             @Param("tokenHash") String tokenHash,
-            @Param("now") Instant now,
-            @Param("passwordHash") String passwordHash
+            @Param("now") Instant now
     );
 
     @Transactional

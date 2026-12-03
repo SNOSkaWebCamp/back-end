@@ -250,7 +250,8 @@ public class EquipmentService {
                 equipment.getImageUrl(),
                 List.copyOf(equipment.getAdditionalPhotoUrls()),
                 equipment.getStatus().name(),
-                equipment.getCreatedAt()
+                equipment.getCreatedAt(),
+                equipment.getRatingAverage(), equipment.getRatingCount()
         );
     }
 
@@ -278,7 +279,9 @@ public class EquipmentService {
                 equipment.getCategory(),
                 equipment.getImageUrl(),
                 List.copyOf(equipment.getAdditionalPhotoUrls()),
-                new EquipmentDetailsResponse.PublicOwner(owner.getId(), owner.getName())
+                new EquipmentDetailsResponse.PublicOwner(owner.getId(), owner.getName()),
+                equipment.getRatingAverage(),
+                equipment.getRatingCount()
         );
     }
 

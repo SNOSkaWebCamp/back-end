@@ -10,7 +10,5 @@ public record VerifyEmailRequest(
         @NotBlank @Email @Size(max = 255) String email,
         @Schema(description = "Восьмизначный одноразовый код из письма.")
         @NotBlank @Pattern(regexp = "[0-9]{8}") String code,
-        @Schema(description = "Пароль для входа после подтверждения.", format = "password")
-        @NotBlank @Size(min = 8, max = 72)
-        @Pattern(regexp = RegisterRequest.PASSWORD_PATTERN) String password
+        @NotBlank @Pattern(regexp = "[0-9a-f]{64}") String verificationToken
 ) {}

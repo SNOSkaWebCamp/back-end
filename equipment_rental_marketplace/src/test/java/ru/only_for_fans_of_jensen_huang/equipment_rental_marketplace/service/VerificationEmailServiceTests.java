@@ -16,10 +16,9 @@ import static org.mockito.Mockito.verify;
 class VerificationEmailServiceTests {
 
     @Test
-    void verificationEmailUsesConfiguredPublicOrigin() throws Exception {
+    void verificationEmailContainsCodeAndInstructions() throws Exception {
         var mailSender = mock(JavaMailSender.class);
-        var service = new VerificationEmailService(mailSender, "sender@example.com",
-                "https://beri-na-prazdnik.cloudpub.ru");
+        var service = new VerificationEmailService(mailSender, "sender@example.com");
 
         service.sendVerificationEmail("recipient@example.com", "12345678");
 
@@ -29,7 +28,6 @@ class VerificationEmailServiceTests {
         preparator.getValue().prepare(message);
 
         assertThat((String) message.getContent())
-                .contains("12345678", "https://beri-na-prazdnik.cloudpub.ru/verify-email")
-                .doesNotContain("localhost");
+                .contains("12345678", "Вернитесь на страницу подтверждения почты", "10 минут");
     }
 }

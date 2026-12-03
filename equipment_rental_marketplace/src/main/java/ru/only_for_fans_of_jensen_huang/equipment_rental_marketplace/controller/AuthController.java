@@ -41,25 +41,27 @@ public class AuthController {
             description = "Создаёт учётную запись арендатора или владельца и отправляет код на почту.",
             responses = {
                     @ApiResponse(responseCode = "202", description = "Запрос обработан.",
-                            content = @Content),
+                            content = @Content(mediaType = "application/json",
+                                    schema = @Schema(implementation = VerificationSessionResponse.class))),
                     @ApiResponse(responseCode = "400", description = "Поля запроса не прошли проверку.", content = @Content),
                     @ApiResponse(responseCode = "429", description = "Слишком много попыток регистрации.", content = @Content,
                             headers = @Header(name = HttpHeaders.RETRY_AFTER, description = "Сколько секунд ждать до повтора.",
                                     schema = @Schema(type = "integer"))),
                     @ApiResponse(responseCode = "503", description = "Не удалось отправить письмо.", content = @Content)
             })
-    public ResponseEntity<Void> register(@Valid @RequestBody RegisterRequest request,
+    public ResponseEntity<VerificationSessionResponse> register(@Valid @RequestBody RegisterRequest request,
                                          HttpServletRequest servletRequest) {
         long retryAfter = authRateLimiter.checkRegistration(servletRequest.getRemoteAddr());
         if (retryAfter > 0) {
             return tooManyRequests(retryAfter);
         }
+        String verificationToken;
         try {
-            authService.register(request);
+            verificationToken = authService.register(request);
         } catch (AuthService.DuplicateRegistrationException ignored) {
-            // The concurrent insert was rolled back before returning the same public response.
+            verificationToken = authService.duplicateRegistrationToken();
         }
-        return ResponseEntity.accepted().build();
+        return ResponseEntity.accepted().body(new VerificationSessionResponse(verificationToken));
     }
 
     @PostMapping("/login")
@@ -105,7 +107,7 @@ public class AuthController {
 
     @PostMapping("/verify-email")
     @Operation(summary = "Подтвердить адрес электронной почты",
-            description = "Подтверждает адрес по одноразовому коду из письма, устанавливает пароль и выдаёт JWT. Код действует 10 минут.",
+            description = "Подтверждает адрес по одноразовому коду из письма и выдаёт JWT. Код действует 10 минут.",
             responses = {
                     @ApiResponse(responseCode = "200", description = "Адрес подтверждён. Вход выполнен.",
                             content = @Content(mediaType = "application/json", schema = @Schema(implementation = LoginResponse.class))),
@@ -121,7 +123,7 @@ public class AuthController {
         if (retryAfter > 0) {
             return tooManyRequests(retryAfter);
         }
-        String accessToken = authService.verifyEmail(request.email(), request.code(), request.password());
+        String accessToken = authService.verifyEmail(request.email(), request.code(), request.verificationToken());
         return ResponseEntity.ok(new LoginResponse(accessToken));
     }
     @PostMapping("/resend-verification")
@@ -147,7 +149,7 @@ public class AuthController {
             return tooManyRequests(retryAfter);
         }
 
-        authService.resendVerification(request.email());
+        authService.resendVerification(request.email(), request.verificationToken());
         return ResponseEntity.accepted().build();
     }
 

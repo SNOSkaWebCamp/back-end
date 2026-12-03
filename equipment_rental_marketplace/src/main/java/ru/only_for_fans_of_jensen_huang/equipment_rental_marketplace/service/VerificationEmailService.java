@@ -9,15 +9,12 @@ public class VerificationEmailService {
 
     private final JavaMailSender mailSender;
     private final String from;
-    private final String verificationUrl;
 
     public VerificationEmailService(
             JavaMailSender mailSender,
-            @Value("${app.mail.from}") String from,
-            @Value("${app.cors.frontend-origin}") String frontendOrigin) {
+            @Value("${app.mail.from}") String from) {
         this.mailSender = mailSender;
         this.from = from;
-        this.verificationUrl = frontendOrigin + "/verify-email";
     }
 
     public void sendVerificationEmail(String email, String code) {
@@ -27,7 +24,8 @@ public class VerificationEmailService {
             helper.setTo(email);
             helper.setSubject("Подтвердите адрес почты");
             helper.setText("Код подтверждения почты: " + code + "\n\n"
-                    + "Введите код на странице: " + verificationUrl + "\n\nКод действует 10 минут.");
+                    + "Вернитесь на страницу подтверждения почты и введите этот код. "
+                    + "Он действует 10 минут.");
         });
     }
 }

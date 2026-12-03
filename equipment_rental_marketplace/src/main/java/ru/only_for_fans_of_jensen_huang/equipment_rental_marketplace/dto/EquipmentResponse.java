@@ -15,6 +15,7 @@ public record EquipmentResponse(
         String imageUrl,
         List<String> additionalPhotoUrls,
         String status,
-        Instant createdAt
-) {
-}
+        Instant createdAt,
+        Double ratingAverage,
+        long ratingCount
+) {}
